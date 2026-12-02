@@ -2,6 +2,11 @@
 
 The version shows at the bottom of the Settings screen in the app.
 
+## 1.15.0 · Dec 2, 2026
+- Only a device with the maker key can make name puzzles. Everyone else plays the names they're sent: the link opens the board, and Settings keeps a list of their names
+- Name links are signed, so they can't be edited into a different name. Links shared from 1.14.0 no longer open
+- Settings has a box to paste a name link, so a name you were sent can be added to the home-screen app as well
+
 ## 1.14.0 · Dec 2, 2026
 - Name puzzles: type a name in Settings and its letters become a board of arrows. A preview shows the board before you play, and you can choose how many lines the name takes
 - Share link: anyone who opens it plays that same name board, on whichever difficulty they use

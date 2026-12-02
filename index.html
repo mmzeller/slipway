@@ -284,6 +284,13 @@ button{font:inherit;color:inherit}
 .name-lines > span{font-size:13px;color:var(--muted)}
 .seg.small button{height:28px;padding-inline:11px;font-size:13px}
 .name-recent{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.name-paste{display:flex;gap:8px;margin-top:10px;align-items:center}
+.name-paste .name-input{flex:1;margin:0;min-width:0}
+.name-paste .btn{flex:none}
+.maker{display:grid;gap:2px;margin-top:14px;padding:14px;border-radius:14px;border:1.5px dashed var(--line)}
+.maker .name-input{margin-top:10px}
+.maker .btn.quiet{margin-top:6px}
+.version{cursor:default;-webkit-user-select:none;user-select:none}
 .name-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;height:32px;padding-inline:12px;border-radius:999px;border:1.5px solid var(--line);background:var(--paper);color:var(--ink);font:inherit;font-weight:700;font-size:13px;cursor:pointer}
 .name-chip span{font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums}
 .name-chip b{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
@@ -453,29 +460,46 @@ label.btn{-webkit-user-select:none;user-select:none}
     </div>
     <div class="row" style="margin-top:6px">
       <div class="row-text">
-        <div class="row-title">Name puzzle</div>
-        <div class="row-sub">Type a name and its letters become a board of arrows. Share the link and anyone who opens it plays the same puzzle.</div>
+        <div class="row-title">Name puzzles</div>
+        <div class="row-sub" id="namesSub">Got a name puzzle link? Paste it here to keep it in this app.</div>
       </div>
     </div>
-    <input class="name-input" id="nameInput" type="text" maxlength="24" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="go" placeholder="Type a name" aria-label="Name for the puzzle">
-    <div class="name-preview" id="namePreviewBox" hidden>
-      <svg id="namePreview" aria-hidden="true"></svg>
-      <p class="row-sub" id="nameInfo"></p>
-      <div class="name-lines">
-        <span id="nameLinesLabel">Lines</span>
-        <div class="seg small" id="nameLinesSeg" role="group" aria-labelledby="nameLinesLabel">
-          <button type="button" data-lines="0" aria-pressed="true">Auto</button>
-          <button type="button" data-lines="1" aria-pressed="false">1</button>
-          <button type="button" data-lines="2" aria-pressed="false">2</button>
-          <button type="button" data-lines="3" aria-pressed="false">3</button>
+    <div class="name-recent" id="nameRecent" aria-label="Your name puzzles" hidden></div>
+    <form class="name-paste" id="nameLinkForm" novalidate>
+      <input class="name-input" id="nameLinkInput" type="text" inputmode="url" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Paste a name link" aria-label="Name puzzle link">
+      <button class="btn" id="nameLinkAdd" type="submit">Add</button>
+    </form>
+    <div class="maker" id="makerBox" hidden>
+      <div class="row-title">Make a name puzzle</div>
+      <div class="row-sub">Only a device with your maker key can make these. Anyone you send the link to can play it, and links can't be edited into other names.</div>
+      <input class="name-input" id="nameInput" type="text" maxlength="24" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="go" placeholder="Type a name" aria-label="Name for the puzzle">
+      <div class="name-preview" id="namePreviewBox" hidden>
+        <svg id="namePreview" aria-hidden="true"></svg>
+        <p class="row-sub" id="nameInfo"></p>
+        <div class="name-lines">
+          <span id="nameLinesLabel">Lines</span>
+          <div class="seg small" id="nameLinesSeg" role="group" aria-labelledby="nameLinesLabel">
+            <button type="button" data-lines="0" aria-pressed="true">Auto</button>
+            <button type="button" data-lines="1" aria-pressed="false">1</button>
+            <button type="button" data-lines="2" aria-pressed="false">2</button>
+            <button type="button" data-lines="3" aria-pressed="false">3</button>
+          </div>
         </div>
       </div>
+      <div class="sheet-actions">
+        <button class="btn" id="nameShareBtn" type="button" disabled>Share link</button>
+        <button class="btn primary" id="namePlayBtn" type="button" disabled>Play name</button>
+      </div>
+      <button class="btn quiet" id="makerOff" type="button">Remove maker key</button>
     </div>
-    <div class="sheet-actions">
-      <button class="btn" id="nameShareBtn" type="button" disabled>Share link</button>
-      <button class="btn primary" id="namePlayBtn" type="button" disabled>Play name</button>
-    </div>
-    <div class="name-recent" id="nameRecent" aria-label="Recent names" hidden></div>
+    <form class="maker" id="makerUnlock" novalidate hidden>
+      <div class="row-title">Maker key</div>
+      <div class="row-sub">Paste your maker key to make name puzzles on this device.</div>
+      <div class="name-paste">
+        <input class="name-input" id="makerKeyInput" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="slipway-maker:…" aria-label="Maker key">
+        <button class="btn" id="makerKeyGo" type="submit">Unlock</button>
+      </div>
+    </form>
     <p class="backup-status" id="nameStatus" role="status" hidden></p>
     <div class="row" style="margin-top:6px">
       <div class="row-text">
@@ -1299,7 +1323,7 @@ function generateName(raw, diff, lines) {
 <script>
 (() => {
   // Bump with every release so the installed app shows which version it is running
-  const APP_VERSION = '1.14.0';
+  const APP_VERSION = '1.15.0';
   const APP_BUILD = '2026-12-02';
   const $ = (s) => document.querySelector(s);
   {
@@ -1476,7 +1500,8 @@ function generateName(raw, diff, lines) {
   }
 
   // ---------- Board setup ----------
-  // spec: { mode: 'levels', level }, { mode: 'daily', day: 'YYYY-MM-DD', replay } or { mode: 'name', name, lines }
+  // spec: { mode: 'levels', level }, { mode: 'daily', day: 'YYYY-MM-DD', replay } or { mode: 'name', name, lines, sig }
+  // (a name board is only ever loaded from a signed link the game has checked, or from the maker's own tools)
   function loadBoard(spec, restore) {
     timerStop();
     disarmRestart();
@@ -1485,13 +1510,12 @@ function generateName(raw, diff, lines) {
     if (spec.mode === 'name') {
       lv = generateName(spec.name, diff, spec.lines || 0);
       if (!lv) spec = { mode: 'levels', level: store.get('level', 1) }; // nothing playable in that name
-      else rememberName(spec.name, spec.lines || 0);
     }
     const level = Math.max(1, Math.floor(spec.level) || 1);
     if (!lv) lv = spec.mode === 'daily' ? generateDaily(numOf(spec.day), diff) : generateLevel(level, diff);
     G = {
       mode: spec.mode, level, day: spec.day || null, replay: !!spec.replay, diff,
-      name: spec.mode === 'name' ? cleanName(spec.name) : null, lines: spec.lines || 0, nameId: lv.rows ? lv.rows.join('/') : null,
+      name: spec.mode === 'name' ? cleanName(spec.name) : null, lines: spec.lines || 0, sig: spec.sig || null, nameId: lv.rows ? lv.rows.join('/') : null,
       W: lv.W, H: lv.H, mask: lv.mask, shape: lv.shape,
       arrows: lv.arrows.map((a, i) => ({ id: i, cells: a.cells, dir: a.dir, removed: false, busy: false, pending: false })),
       occ: null, hearts: 3, misses: 0, left: lv.arrows.length, over: false, hintId: -1, hintTimer: 0, hintsUsed: 0, mulligans: 0, elapsed: 0, running: 0, started: false
@@ -1522,7 +1546,7 @@ function generateName(raw, diff, lines) {
     else timerStart();
   }
   const loadLevel = (level) => loadBoard({ mode: 'levels', level });
-  const restartBoard = () => loadBoard({ mode: G.mode, level: G.level, day: G.day, replay: G.replay, name: G.name, lines: G.lines });
+  const restartBoard = () => loadBoard({ mode: G.mode, level: G.level, day: G.day, replay: G.replay, name: G.name, lines: G.lines, sig: G.sig });
 
   // Brings back a board you left on the other tab, exactly as it was
   function resumeBoard(saved) {
@@ -1557,14 +1581,14 @@ function generateName(raw, diff, lines) {
     if (m === 'daily') openDaily(); else openLevels(level);
   }
   // A name board: picks up where you left it if you come back to the same name
-  function playName(name, lines) {
+  function playName(name, lines, sig) {
     lines = lines || 0;
     if (!nameKey(name)) return;
     timerStop();
     if (G) stash[G.mode] = G;
     const st = stash.name, lay = nameLayout(name, lines);
-    if (st && !st.over && st.diff === diff && st.nameId === lay.rows.join('/')) { st.name = cleanName(name); rememberName(name, lines); return resumeBoard(st); }
-    loadBoard({ mode: 'name', name, lines });
+    if (st && !st.over && st.diff === diff && st.nameId === lay.rows.join('/')) { st.name = cleanName(name); return resumeBoard(st); }
+    loadBoard({ mode: 'name', name, lines, sig });
   }
   function syncTabs() {
     const daily = G && G.mode === 'daily';
@@ -1869,7 +1893,7 @@ function generateName(raw, diff, lines) {
       $('#winEyebrow').textContent = 'Name puzzle' + (G.diff !== 'standard' ? ` · ${cap(G.diff)}` : '');
       $('#winTitle').textContent = G.name;
       $('#winDetail').textContent = `Cleared in ${fmtBest(ms)} · ${G.arrows.length} arrows · ${missText(G.misses)}${hintText(G.hintsUsed)}${mullTag(m)}`;
-      if (prev == null) streak.textContent = 'Your first time on this name. Share it from Settings and see who clears it fastest.';
+      if (prev == null) streak.textContent = 'Your first time on this name. Play it again any time from Settings.';
       else if (clean && G.newBest) streak.textContent = `${fmtDiff(prev - ms)} faster than your old best of ${fmtBest(prev)}.`;
       else if (clean) streak.textContent = `Your best is still ${fmtBest(prev)}, ${fmtDiff(ms - prev)} faster.`;
       else if (G.newBest) streak.textContent = 'This run is now your best on this name.';
@@ -2328,7 +2352,7 @@ function generateName(raw, diff, lines) {
     stash.levels = stash.daily = stash.name = null;
     syncDiff();
     if (G.mode === 'daily') { G = null; openDaily(); }
-    else if (G.mode === 'name') loadBoard({ mode: 'name', name: G.name, lines: G.lines });
+    else if (G.mode === 'name') loadBoard({ mode: 'name', name: G.name, lines: G.lines, sig: G.sig });
     else loadLevel(G.level);
     timerStop(); // the settings sheet is still open
   }
@@ -2353,23 +2377,72 @@ function generateName(raw, diff, lines) {
   $('#closeSheet').addEventListener('click', closeSheet);
 
   // ---------- Name puzzles ----------
+  // Only the maker (a device holding the private maker key) can make a name puzzle. Each link carries a
+  // signature over the name, which every copy of the game checks with the public key below before it
+  // opens the board, so a link can't be edited into another name. The private key is never in this page.
+  const MAKER_PUB = { kty: 'EC', crv: 'P-256', x: '8iv823Y0F51b3sOIjMLAIBID_dWqVZ1mjxQxckjzI2I', y: 'IaHclRk1DS9kGus85T2-yi_FPJOoDEbSxX8jendXh-U' };
+  const NAME_SIG = 'slipway-name-v1';
   // Links always point at the public copy of the game, so they work for anyone who taps them
   const PUBLIC_URL = 'https://mmzeller.github.io/slipway/';
+  const ECDSA = { name: 'ECDSA', namedCurve: 'P-256' }, SIGN = { name: 'ECDSA', hash: 'SHA-256' };
   const escHtml = (t) => String(t).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
-  function cleanName(n) { return String(n == null ? '' : n).replace(/\s+/g, ' ').trim().slice(0, NAME_MAX).trim(); }
-  function recentNames() { const l = store.get('recentNames', []); return Array.isArray(l) ? l.filter((x) => x && nameKey(x.name)) : []; }
-  function rememberName(name, lines) {
-    const n = cleanName(name), k = nameLayout(n, lines || 0).rows.join('/');
-    const list = recentNames().filter((x) => nameLayout(x.name, x.lines || 0).rows.join('/') !== k);
-    list.unshift({ name: n, lines: lines || 0 });
-    store.set('recentNames', list.slice(0, 8));
+  const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const unb64u = (str) => { const t = atob(String(str).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(t, (ch) => ch.charCodeAt(0)); };
+  function cleanName(n) { return String(n == null ? '' : n).normalize('NFC').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX).trim(); }
+  const nameMsg = (name, lines) => new TextEncoder().encode(`${NAME_SIG}|${cleanName(name)}|${lines || 0}`);
+  const nameId = (name, lines) => { const lay = nameLayout(name, lines || 0); return lay ? lay.rows.join('/') : ''; };
+  let pubKeyP = null;
+  async function checkName(name, lines, sig) {
+    try {
+      if (!nameKey(name) || !sig) return false;
+      pubKeyP = pubKeyP || crypto.subtle.importKey('jwk', MAKER_PUB, ECDSA, false, ['verify']);
+      return await crypto.subtle.verify(SIGN, await pubKeyP, unb64u(sig), nameMsg(name, lines));
+    } catch (e) { return false; }
   }
-  function nameLink(name, lines) {
+  const makerD = () => { const d = store.get('makerKey', null); return typeof d === 'string' && d ? d : null; };
+  let makerKeyP = null;
+  async function signName(name, lines) {
+    makerKeyP = makerKeyP || crypto.subtle.importKey('jwk', Object.assign({}, MAKER_PUB, { d: makerD() }), ECDSA, false, ['sign']);
+    return b64u(await crypto.subtle.sign(SIGN, await makerKeyP, nameMsg(name, lines)));
+  }
+  function nameLink(x) {
     const base = /\.github\.io$/.test(location.hostname) ? location.origin + location.pathname : PUBLIC_URL;
-    return base + '?name=' + encodeURIComponent(cleanName(name)) + (lines ? '&lines=' + lines : '');
+    return `${base}?name=${encodeURIComponent(x.name)}${x.lines ? '&lines=' + x.lines : ''}&k=${x.sig}`;
+  }
+  // Reads a name link out of whatever was pasted: the link alone, or a message with the link in it
+  function parseNameLink(text) {
+    const m = String(text || '').match(/https?:\/\/\S+/);
+    try {
+      const q = new URL(m ? m[0] : String(text).trim(), PUBLIC_URL).searchParams, n = q.get('name');
+      if (n == null) return null;
+      const l = parseInt(q.get('lines'), 10);
+      return { name: cleanName(n), lines: l >= 1 && l <= 3 ? l : 0, sig: q.get('k') || '' };
+    } catch (e) { return null; }
+  }
+
+  // The names this device has: links opened or pasted here, and on the maker's device the names made here
+  function savedNames() { const l = store.get('recentNames', []); return Array.isArray(l) ? l.filter((x) => x && x.sig && nameKey(x.name)) : []; }
+  function saveName(x) {
+    const id = nameId(x.name, x.lines);
+    const list = savedNames().filter((y) => nameId(y.name, y.lines) !== id);
+    list.unshift({ name: cleanName(x.name), lines: x.lines || 0, sig: x.sig });
+    store.set('recentNames', list.slice(0, 30));
+  }
+  function nameStatus(msg, bad) { const el = $('#nameStatus'); el.textContent = msg || ''; el.hidden = !msg; el.classList.toggle('bad', !!bad); }
+  function syncNames() {
+    const list = savedNames(), box = $('#nameRecent'), maker = !!makerD();
+    box.hidden = !list.length;
+    box.innerHTML = list.map((x, i) => {
+      const rec = S.names[`${diff}:${nameId(x.name, x.lines)}`], t = rec ? fmtBest(rec.ms) : '';
+      return `<button type="button" class="name-chip" data-i="${i}" aria-label="${maker ? 'Open' : 'Play'} ${escHtml(x.name)}${t ? ', best ' + t : ''}"><b>${escHtml(x.name)}</b>${t ? `<span>${t}</span>` : ''}</button>`;
+    }).join('');
+    $('#namesSub').textContent = list.length
+      ? (maker ? 'Names you\'ve made or been sent. Tap one to see it again, share it or play it.' : 'Tap a name to play it. Paste a name link to add another.')
+      : 'Got a name puzzle link? Paste it here to keep it in this app.';
+    $('#makerBox').hidden = !maker;
+    if (maker) $('#makerUnlock').hidden = true;
   }
   let pickLines = 0;
-  function nameStatus(msg) { const el = $('#nameStatus'); el.textContent = msg || ''; el.hidden = !msg; }
   function syncNameBox() {
     const raw = $('#nameInput').value, key = nameKey(raw);
     const most = Math.min(3, key.replace(/ /g, '').length);
@@ -2381,12 +2454,8 @@ function generateName(raw, diff, lines) {
     const lay = key ? nameLayout(raw, pickLines) : null;
     $('#namePlayBtn').disabled = $('#nameShareBtn').disabled = !lay;
     $('#namePreviewBox').hidden = !lay;
-    for (const c of document.querySelectorAll('#nameRecent .name-chip')) {
-      const x = recentNames()[+c.dataset.i];
-      c.setAttribute('aria-pressed', String(!!(x && lay && nameLayout(x.name, x.lines || 0).rows.join('/') === lay.rows.join('/'))));
-    }
-    if (!lay) { nameStatus(raw.trim() ? 'Name boards use the letters A to Z, numbers, hyphens, apostrophes and periods.' : ''); return; }
-    nameStatus('');
+    if (!lay) { if (raw.trim()) nameStatus('Name boards use the letters A to Z, numbers, hyphens, apostrophes and periods.'); return; }
+    if (!$('#nameStatus').classList.contains('bad')) nameStatus('');
     // The outline the arrows will fill, one run of cells at a time
     let d = '';
     for (let r = 0; r < lay.H; r++) {
@@ -2404,47 +2473,81 @@ function generateName(raw, diff, lines) {
     $('#nameInfo').textContent = `${lay.W} × ${lay.H} board` + (rec ? ` · your best ${fmtBest(rec.ms)}` : '') +
       (plain !== key ? '. Letters the font doesn\'t have are left out.' : '');
   }
-  function syncRecent() {
-    const list = recentNames(), box = $('#nameRecent');
-    box.hidden = !list.length;
-    box.innerHTML = list.map((x, i) => {
-      const rec = S.names[`${diff}:${nameLayout(x.name, x.lines || 0).rows.join('/')}`];
-      const t = rec ? fmtBest(rec.ms) : '';
-      return `<button type="button" class="name-chip" data-i="${i}" aria-pressed="false" aria-label="${escHtml(x.name)}${x.lines ? `, ${x.lines} ${x.lines === 1 ? 'line' : 'lines'}` : ''}${t ? ', best ' + t : ''}"><b>${escHtml(x.name)}</b>${t ? `<span>${t}</span>` : ''}</button>`;
-    }).join('');
-  }
   function openNameBox() {
-    if (G && G.mode === 'name' && !$('#nameInput').value) { $('#nameInput').value = G.name; pickLines = G.lines || 0; }
-    syncRecent();
-    syncNameBox();
+    if (makerD() && G && G.mode === 'name' && !$('#nameInput').value) { $('#nameInput').value = G.name; pickLines = G.lines || 0; }
+    $('#nameLinkInput').value = '';
+    $('#makerUnlock').hidden = true; versionTaps = 0;
+    syncNames();
+    if (makerD()) syncNameBox();
   }
-  $('#nameInput').addEventListener('input', () => syncNameBox());
-  $('#nameInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('#namePlayBtn').click(); } });
-  for (const b of document.querySelectorAll('#nameLinesSeg button')) b.addEventListener('click', () => { pickLines = +b.dataset.lines; syncNameBox(); });
-  // A recent name fills the box, so you can look at it again, share it or play it
+  function playSaved(x) {
+    $('#nameInput').blur(); $('#nameLinkInput').blur();
+    $('#sheet').hidden = true; disarmReset();
+    playName(x.name, x.lines, x.sig);
+  }
+  // Everyone: a saved name plays. On the maker's device it opens in the maker box instead, ready to share again.
   $('#nameRecent').addEventListener('click', (e) => {
     const c = e.target.closest('.name-chip'); if (!c) return;
-    const x = recentNames()[+c.dataset.i]; if (!x) return;
-    $('#nameInput').value = x.name; pickLines = x.lines || 0; syncNameBox();
+    const x = savedNames()[+c.dataset.i]; if (!x) return;
+    if (!makerD()) { playSaved(x); return; }
+    $('#nameInput').value = x.name; pickLines = x.lines || 0; nameStatus(''); syncNameBox();
+    $('#makerBox').scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });
   });
-  $('#namePlayBtn').addEventListener('click', () => {
+  $('#nameLinkForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const x = parseNameLink($('#nameLinkInput').value);
+    if (!x) { nameStatus("That isn't a name puzzle link.", true); return; }
+    if (!(await checkName(x.name, x.lines, x.sig))) { nameStatus("That name link doesn't check out, so it wasn't added. Ask whoever sent it for a fresh one.", true); return; }
+    saveName(x); $('#nameLinkInput').value = ''; $('#nameLinkInput').blur(); syncNames();
+    nameStatus(`Added ${x.name}. Tap it to play.`);
+  });
+
+  // The maker's tools
+  async function makeName() {
     const name = cleanName($('#nameInput').value);
-    if (!nameKey(name)) return;
-    $('#nameInput').blur();
-    $('#sheet').hidden = true; disarmReset();
-    playName(name, pickLines);
-  });
+    if (!nameKey(name) || !makerD()) return null;
+    try { const x = { name, lines: pickLines, sig: await signName(name, pickLines) }; saveName(x); syncNames(); return x; }
+    catch (e) { nameStatus("This device's maker key isn't working. Remove it and paste it again.", true); return null; }
+  }
+  $('#nameInput').addEventListener('input', () => { nameStatus(''); syncNameBox(); });
+  $('#nameInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('#namePlayBtn').click(); } });
+  for (const b of document.querySelectorAll('#nameLinesSeg button')) b.addEventListener('click', () => { pickLines = +b.dataset.lines; syncNameBox(); });
+  $('#namePlayBtn').addEventListener('click', async () => { const x = await makeName(); if (x) playSaved(x); });
   $('#nameShareBtn').addEventListener('click', async () => {
-    const name = cleanName($('#nameInput').value);
-    if (!nameKey(name)) return;
-    const url = nameLink(name, pickLines), text = `A Slipway puzzle made from the name ${name}`;
-    rememberName(name, pickLines); syncRecent(); syncNameBox();
+    const x = await makeName(); if (!x) return;
+    const url = nameLink(x), text = `A Slipway puzzle made from the name ${x.name}`;
+    syncNameBox();
     if (navigator.share) {
-      try { await navigator.share({ title: 'Slipway', text, url }); nameStatus('Link shared. Anyone who opens it gets this board.'); return; }
+      try { await navigator.share({ title: 'Slipway', text, url }); nameStatus('Link shared. Whoever opens it gets this board.'); return; }
       catch (e) { if (e && e.name === 'AbortError') return; }
     }
     try { await navigator.clipboard.writeText(url); nameStatus(`Link copied: ${url}`); }
     catch (e) { nameStatus(`Copy this link: ${url}`); }
+  });
+  $('#makerOff').addEventListener('click', () => {
+    store.set('makerKey', null); makerKeyP = null; $('#nameInput').value = '';
+    syncNames(); nameStatus('The maker key is off this device. Names made here still play.');
+  });
+  // The unlock box stays out of sight: tap the version line five times to show it
+  let versionTaps = 0, versionTimer = 0;
+  $('#versionText').addEventListener('click', () => {
+    if (makerD()) return;
+    clearTimeout(versionTimer); versionTimer = setTimeout(() => { versionTaps = 0; }, 2000);
+    if (++versionTaps >= 5) { versionTaps = 0; $('#makerUnlock').hidden = false; $('#makerKeyInput').focus(); }
+  });
+  $('#makerUnlock').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const d = $('#makerKeyInput').value.trim().replace(/^slipway-maker:/, '');
+    let ok = false;
+    try {
+      const k = await crypto.subtle.importKey('jwk', Object.assign({}, MAKER_PUB, { d }), ECDSA, false, ['sign']);
+      const msg = nameMsg('Test', 0);
+      pubKeyP = pubKeyP || crypto.subtle.importKey('jwk', MAKER_PUB, ECDSA, false, ['verify']);
+      ok = await crypto.subtle.verify(SIGN, await pubKeyP, await crypto.subtle.sign(SIGN, k, msg), msg);
+    } catch (e2) { ok = false; }
+    if (!ok) { nameStatus("That isn't the maker key.", true); return; }
+    store.set('makerKey', d); makerKeyP = null; $('#makerKeyInput').value = ''; $('#makerKeyInput').blur();
+    syncNames(); syncNameBox(); nameStatus('This device can make name puzzles now.');
   });
   $('#sheet').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeSheet(); });
   document.addEventListener('keydown', (e) => {
@@ -2590,6 +2693,10 @@ function generateName(raw, diff, lines) {
     out.best = Math.max(+cur.best || 1, +bak.best || 1);
     out.level = Math.max(+cur.level || 1, +bak.level || 1);
     out.stats = mergeStats(cur.stats, bak.stats);
+    // Name puzzles from both copies are kept (the backup's first); the maker key is never in a backup
+    const seen = new Set();
+    out.recentNames = [].concat(Array.isArray(bak.recentNames) ? bak.recentNames : [], Array.isArray(cur.recentNames) ? cur.recentNames : [])
+      .filter((x) => x && x.sig && nameKey(x.name) && !seen.has(nameId(x.name, x.lines)) && seen.add(nameId(x.name, x.lines))).slice(0, 30);
     for (const k of BACKUP_KEYS) if (out[k] !== undefined) store.set(k, out[k]);
     // Apply it to the running game too. (Reloading instead can lose writes made just before it in some browsers.)
     for (const k of Object.keys(S)) delete S[k];
@@ -2886,7 +2993,7 @@ function generateName(raw, diff, lines) {
   // ---------- Boot (keeps your place across page updates) ----------
   const hot = window.claude && window.claude.hot;
   if (hot && typeof hot.snapshot === 'function') {
-    hot.snapshot(() => G ? { gen: GEN_VERSION, mode: G.mode, day: G.day, replay: G.replay, diff: G.diff, name: G.name, lines: G.lines, elapsed: elapsedMs(), level: G.level, removed: G.arrows.filter((a) => a.removed).map((a) => a.id), pending: G.arrows.filter((a) => a.pending && !a.removed).map((a) => a.id), hearts: G.hearts, misses: G.misses, hintsUsed: G.hintsUsed, hintId: G.hintId, mulligans: G.mulligans } : {});
+    hot.snapshot(() => G ? { gen: GEN_VERSION, mode: G.mode, day: G.day, replay: G.replay, diff: G.diff, name: G.name, lines: G.lines, sig: G.sig, elapsed: elapsedMs(), level: G.level, removed: G.arrows.filter((a) => a.removed).map((a) => a.id), pending: G.arrows.filter((a) => a.pending && !a.removed).map((a) => a.id), hearts: G.hearts, misses: G.misses, hintsUsed: G.hintsUsed, hintId: G.hintId, mulligans: G.mulligans } : {});
   }
   // A one-time ?level=N link carries progress over from another copy of the game
   try {
@@ -2897,21 +3004,26 @@ function generateName(raw, diff, lines) {
       history.replaceState(null, '', location.pathname + location.hash);
     }
   } catch (e) {}
-  // A ?name= link opens that name's board, once
+  // A ?name= link opens that name's board once, and is kept in Settings, but only if its signature checks out
   let linkName = null;
   try {
-    const q = new URLSearchParams(location.search), n = q.get('name');
-    if (n && nameKey(n)) {
-      const l = parseInt(q.get('lines'), 10);
-      linkName = { name: cleanName(n), lines: l >= 1 && l <= 3 ? l : 0 };
-      q.delete('name'); q.delete('lines');
+    const x = new URLSearchParams(location.search).get('name') != null ? parseNameLink(location.href) : null;
+    if (x) {
+      linkName = x;
+      const q = new URLSearchParams(location.search); q.delete('name'); q.delete('lines'); q.delete('k');
       history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
     }
   } catch (e) {}
-  function start(data) {
+  function start(data, link) {
     syncDiff();
-    if (linkName) loadBoard({ mode: 'name', name: linkName.name, lines: linkName.lines });
-    else if (data && data.mode === 'name' && data.name && nameKey(data.name)) loadBoard({ mode: 'name', name: data.name, lines: data.lines || 0 }, data);
+    if (link && link.ok) {
+      saveName(link);
+      loadBoard({ mode: 'name', name: link.name, lines: link.lines, sig: link.sig });
+      toast(`A name puzzle: ${link.name}`);
+      return;
+    }
+    if (link) setTimeout(() => toast("That name link doesn't check out. Ask whoever sent it for a fresh one."), 300);
+    if (data && data.mode === 'name' && data.name && data.sig && nameKey(data.name)) loadBoard({ mode: 'name', name: data.name, lines: data.lines || 0, sig: data.sig }, data);
     else if (data && data.mode === 'daily' && data.day === todayKey()) {
       if (S.daily[data.day] && !data.replay) openDaily();
       else loadBoard({ mode: 'daily', day: data.day, replay: data.replay }, data);
@@ -2919,8 +3031,13 @@ function generateName(raw, diff, lines) {
     else if (data && Number.isFinite(data.level) && data.mode === 'levels') loadBoard({ mode: 'levels', level: data.level }, data);
     else loadLevel(store.get('level', 1));
   }
-  if (hot && typeof hot.ready === 'function') hot.ready(start);
-  else start((hot && hot.data) || {});
+  // Checking a link's signature takes a moment, so only a link delays the first board
+  const boot = (data) => {
+    if (!linkName) return start(data);
+    checkName(linkName.name, linkName.lines, linkName.sig).then((ok) => start(data, Object.assign({}, linkName, { ok })));
+  };
+  if (hot && typeof hot.ready === 'function') hot.ready(boot);
+  else boot((hot && hot.data) || {});
 })();
 </script>
 
