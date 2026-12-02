@@ -5,6 +5,7 @@ An ad-free arrow puzzle. Tap an arrow and it slides off the board along its line
 - Endless generated levels, with picture-shaped boards mixed in among big rectangles
 - A daily puzzle with streaks, a timer and a stats screen
 - Casual, Standard and Expert difficulty
+- Name puzzles: type a name in Settings and its letters become a board. Share the link (`?name=Amanda`, optionally `&lines=2`) and everyone who opens it plays the same board
 - Pinch to zoom on big boards
 - Works offline once it has been opened
 

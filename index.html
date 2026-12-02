@@ -78,6 +78,9 @@ body{
 header{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}
 .lvl-label{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);font-weight:700}
 .lvl-num{font-family:var(--font-display);font-size:clamp(44px,12.5vw,58px);line-height:.88;margin-top:6px;font-variant-numeric:tabular-nums;white-space:nowrap}
+header > div:first-child{min-width:0}
+.lvl-num.is-name{font-size:clamp(32px,10vw,46px);line-height:1;overflow:hidden;text-overflow:ellipsis;padding-bottom:2px}
+#board .letters{fill:var(--accent);opacity:.16}
 .status{display:flex;flex-direction:column;align-items:flex-end;gap:6px;padding-bottom:2px;min-width:0;text-align:right}
 .status-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:4px 12px;min-height:20px}
 .best-tag{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -271,6 +274,19 @@ button{font:inherit;color:inherit}
 .stepper{display:flex;align-items:center;gap:6px;flex:none}
 .stepper button{width:40px;height:40px;border-radius:12px;border:1.5px solid var(--line);background:var(--paper);color:var(--ink);font-size:20px;line-height:1;cursor:pointer}
 .stepper button:disabled{opacity:.35;cursor:default}
+.name-input{width:100%;box-sizing:border-box;height:46px;margin-top:2px;padding:0 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink);font:inherit;font-size:17px;-webkit-user-select:text;user-select:text}
+.name-input:focus{outline:2px solid var(--accent);outline-offset:1px}
+.name-preview{display:grid;gap:8px;margin-top:10px;padding:12px;border-radius:14px;background:var(--paper)}
+.name-preview svg{display:block;width:100%;height:auto;max-height:110px}
+.name-preview svg path{fill:var(--ink);opacity:.82}
+.name-preview .row-sub{margin:0}
+.name-lines{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.name-lines > span{font-size:13px;color:var(--muted)}
+.seg.small button{height:28px;padding-inline:11px;font-size:13px}
+.name-recent{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.name-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;height:32px;padding-inline:12px;border-radius:999px;border:1.5px solid var(--line);background:var(--paper);color:var(--ink);font:inherit;font-weight:700;font-size:13px;cursor:pointer}
+.name-chip span{font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums}
+.name-chip b{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .stepper input{width:72px;height:40px;text-align:center;font-family:var(--font-display);font-size:22px;font-variant-numeric:tabular-nums;border:1.5px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink);-webkit-user-select:text;user-select:text;padding:0}
 .sheet-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 .file-pick{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}
@@ -435,6 +451,32 @@ label.btn{-webkit-user-select:none;user-select:none}
       <button class="btn" id="resetBtn" type="button"><span class="danger-text" id="resetLabel">Back to level 1</span></button>
       <button class="btn primary" id="playLvBtn" type="button">Play level 1</button>
     </div>
+    <div class="row" style="margin-top:6px">
+      <div class="row-text">
+        <div class="row-title">Name puzzle</div>
+        <div class="row-sub">Type a name and its letters become a board of arrows. Share the link and anyone who opens it plays the same puzzle.</div>
+      </div>
+    </div>
+    <input class="name-input" id="nameInput" type="text" maxlength="24" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="go" placeholder="Type a name" aria-label="Name for the puzzle">
+    <div class="name-preview" id="namePreviewBox" hidden>
+      <svg id="namePreview" aria-hidden="true"></svg>
+      <p class="row-sub" id="nameInfo"></p>
+      <div class="name-lines">
+        <span id="nameLinesLabel">Lines</span>
+        <div class="seg small" id="nameLinesSeg" role="group" aria-labelledby="nameLinesLabel">
+          <button type="button" data-lines="0" aria-pressed="true">Auto</button>
+          <button type="button" data-lines="1" aria-pressed="false">1</button>
+          <button type="button" data-lines="2" aria-pressed="false">2</button>
+          <button type="button" data-lines="3" aria-pressed="false">3</button>
+        </div>
+      </div>
+    </div>
+    <div class="sheet-actions">
+      <button class="btn" id="nameShareBtn" type="button" disabled>Share link</button>
+      <button class="btn primary" id="namePlayBtn" type="button" disabled>Play name</button>
+    </div>
+    <div class="name-recent" id="nameRecent" aria-label="Recent names" hidden></div>
+    <p class="backup-status" id="nameStatus" role="status" hidden></p>
     <div class="row" style="margin-top:6px">
       <div class="row-text">
         <div class="row-title">Back up progress</div>
@@ -758,6 +800,7 @@ function baseLevelParams(level) {
 }
 
 function makeMask(p) {
+  if (p.grid) return Uint8Array.from(p.grid); // name boards bring their own outline
   const { W, H } = p, mask = new Uint8Array(W * H);
   for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
     if (!p.shape) { mask[r * W + c] = 1; continue; }
@@ -767,13 +810,23 @@ function makeMask(p) {
   return mask;
 }
 
+// Shuffling. Name boards use Fisher–Yates, which draws the same random numbers in every browser, so a shared
+// name gives everyone the same board. Level boards keep the original sort-based shuffle so they never change.
+function shuffler(rng, fair) {
+  if (!fair) return (arr) => arr.sort(() => rng() - 0.5);
+  return (arr) => {
+    for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)), t = arr[i]; arr[i] = arr[j]; arr[j] = t; }
+    return arr;
+  };
+}
+
 // Every arrow carries a rank: the order it leaves in one known solution.
 // An arrow may only be placed if everything sitting in its lane leaves before it
 // (lo < rank) and every arrow whose lane crosses its body leaves after it (rank < hi).
 // That keeps one full clearing order valid at every step, so every board is solvable.
 function buildBoard(p, rng) {
   const { W, H } = p, N = W * H;
-  const mask = makeMask(p);
+  const mask = makeMask(p), shuffle = shuffler(rng, p.fair);
   const inb = (r, c) => r >= 0 && r < H && c >= 0 && c < W;
   const occ = new Int16Array(N).fill(-1);
   const minLane = new Float64Array(N).fill(Infinity);
@@ -886,7 +939,7 @@ function buildBoard(p, rng) {
       while (grew && a.body.length < p.maxLen * 1.6) {
         grew = false;
         const t = a.body[0], tr = (t / W) | 0, tc = t % W;
-        const dirs = [0, 1, 2, 3].sort(() => rng() - 0.5);
+        const dirs = shuffle([0, 1, 2, 3]);
         for (const nd of dirs) {
           const r2 = tr + DR[nd], c2 = tc + DC[nd];
           if (!inb(r2, c2)) continue;
@@ -902,11 +955,11 @@ function buildBoard(p, rng) {
   // occ ids must match array index; indexOf above is fine because arrows never reorder.
   for (let pass = 0; pass < 3; pass++) {
     extend();
-    const gaps = empties.slice().sort(() => rng() - 0.5);
+    const gaps = shuffle(empties.slice());
     let placed = false;
     for (const h of gaps) {
       if (!free(h)) continue;
-      let dirs = [0, 1, 2, 3].sort(() => rng() - 0.5);
+      let dirs = shuffle([0, 1, 2, 3]);
       if (p.harden) {
         const r = (h / W) | 0, c = h % W, blockedBy = (d) => { let n = 0, rr = r + DR[d], cc = c + DC[d]; while (inb(rr, cc)) { if (occ[rr * W + cc] >= 0) n++; rr += DR[d]; cc += DC[d]; } return n; };
         const bc = dirs.map(blockedBy);
@@ -976,8 +1029,8 @@ function generateDaily(dayNum, diff) {
 // A free arrow is either turned around so it points into the board, or merged onto the tail of the
 // arrow beside it. Neither change opens a lane for anything else, and each one is kept only if the
 // solver can still clear the whole board.
-function hardenBoard(b, maxLen, rng) {
-  const { W, H } = b;
+function hardenBoard(b, maxLen, rng, fair) {
+  const { W, H } = b, shuffle = shuffler(rng, fair);
   const target = b.arrows.length < 30 ? 3 : 4;
   const inb = (r, c) => r >= 0 && r < H && c >= 0 && c < W;
   const freeOf = (arr) => { const occ = occupancy(W, H, arr, null), out = []; arr.forEach((a, i) => { if (laneCheck(occ, W, H, a, i).free) out.push(i); }); return out; };
@@ -1009,7 +1062,7 @@ function hardenBoard(b, maxLen, rng) {
       const [self] = laneHits(o.cells[o.cells.length - 1], o.dir, own, new Int16Array(W * H).fill(-1), j);
       if (!self) opts.push({ j, cells: path.concat(o.cells) });
     });
-    return opts.sort(() => rng() - 0.5).map((pick) => {
+    return shuffle(opts).map((pick) => {
       const next = arr.map((o, k) => (k === pick.j ? { cells: pick.cells, dir: o.dir } : o));
       next.splice(i, 1);
       return next;
@@ -1033,7 +1086,7 @@ function hardenBoard(b, maxLen, rng) {
       }
       rr += DR[a.dir]; cc += DC[a.dir];
     }
-    return outs.sort(() => rng() - 0.5);
+    return shuffle(outs);
   }
   // Shorten a free arrow by one to three cells so its new tip points at other arrows instead of off the board
   function trim(arr, i) {
@@ -1088,7 +1141,7 @@ function generateFrom(p, seedBase) {
     let keep = null, keepFree = Infinity;
     for (let n = 0; n < built.length; n++) {
       const b = built[n].b;
-      b.arrows = hardenBoard(b, Math.round(p.maxLen * 1.6), mulberry32((seedBase ^ 0x5f3759df ^ Math.imul(n, 0x9e3779b1)) >>> 0));
+      b.arrows = hardenBoard(b, Math.round(p.maxLen * 1.6), mulberry32((seedBase ^ 0x5f3759df ^ Math.imul(n, 0x9e3779b1)) >>> 0), p.fair);
       const f = countFree(p.W, p.H, b.arrows);
       if (f < keepFree) { keep = b; keepFree = f; }
       if (keepFree <= 6) break;
@@ -1105,14 +1158,149 @@ function generateFrom(p, seedBase) {
   const arrows = best.arrows.map((a) => ({ cells: a.cells.map(([r, c]) => [r - r0, c - c0]), dir: a.dir }));
   return { W, H, mask, arrows, shape: p.shape ? p.shape.name : null };
 }
+// ---------- Name boards ----------
+// A seven-row block font. Each pixel becomes a 2 × 2 block of cells (3 × 3 for very short names),
+// so letter strokes are at least two cells thick and arrows can wind along them.
+const FONT = {
+  A: ['.##.', '#..#', '#..#', '####', '#..#', '#..#', '#..#'],
+  B: ['###.', '#..#', '#..#', '###.', '#..#', '#..#', '###.'],
+  C: ['.###', '#...', '#...', '#...', '#...', '#...', '.###'],
+  D: ['###.', '#..#', '#..#', '#..#', '#..#', '#..#', '###.'],
+  E: ['####', '#...', '#...', '###.', '#...', '#...', '####'],
+  F: ['####', '#...', '#...', '###.', '#...', '#...', '#...'],
+  G: ['.###', '#...', '#...', '#.##', '#..#', '#..#', '.###'],
+  H: ['#..#', '#..#', '#..#', '####', '#..#', '#..#', '#..#'],
+  I: ['###', '.#.', '.#.', '.#.', '.#.', '.#.', '###'],
+  J: ['..##', '...#', '...#', '...#', '...#', '#..#', '.##.'],
+  K: ['#..#', '#..#', '#.#.', '##..', '#.#.', '#..#', '#..#'],
+  L: ['#...', '#...', '#...', '#...', '#...', '#...', '####'],
+  M: ['#...#', '##.##', '#.#.#', '#.#.#', '#...#', '#...#', '#...#'],
+  N: ['#..#', '##.#', '##.#', '#.##', '#.##', '#..#', '#..#'],
+  O: ['.##.', '#..#', '#..#', '#..#', '#..#', '#..#', '.##.'],
+  P: ['###.', '#..#', '#..#', '###.', '#...', '#...', '#...'],
+  Q: ['.##.', '#..#', '#..#', '#..#', '#..#', '#.#.', '.#.#'],
+  R: ['###.', '#..#', '#..#', '###.', '#.#.', '#..#', '#..#'],
+  S: ['.###', '#...', '#...', '.##.', '...#', '...#', '###.'],
+  T: ['#####', '..#..', '..#..', '..#..', '..#..', '..#..', '..#..'],
+  U: ['#..#', '#..#', '#..#', '#..#', '#..#', '#..#', '.##.'],
+  V: ['#...#', '#...#', '#...#', '#...#', '.#.#.', '.#.#.', '..#..'],
+  W: ['#...#', '#...#', '#...#', '#.#.#', '#.#.#', '##.##', '#...#'],
+  X: ['#...#', '#...#', '.#.#.', '..#..', '.#.#.', '#...#', '#...#'],
+  Y: ['#...#', '#...#', '.#.#.', '..#..', '..#..', '..#..', '..#..'],
+  Z: ['####', '...#', '...#', '..#.', '.#..', '#...', '####'],
+  0: ['.##.', '#..#', '#.##', '##.#', '#..#', '#..#', '.##.'],
+  1: ['.#.', '##.', '.#.', '.#.', '.#.', '.#.', '###'],
+  2: ['.##.', '#..#', '...#', '..#.', '.#..', '#...', '####'],
+  3: ['###.', '...#', '...#', '.##.', '...#', '...#', '###.'],
+  4: ['#..#', '#..#', '#..#', '####', '...#', '...#', '...#'],
+  5: ['####', '#...', '#...', '###.', '...#', '...#', '###.'],
+  6: ['.##.', '#...', '#...', '###.', '#..#', '#..#', '.##.'],
+  7: ['####', '...#', '...#', '..#.', '.#..', '.#..', '.#..'],
+  8: ['.##.', '#..#', '#..#', '.##.', '#..#', '#..#', '.##.'],
+  9: ['.##.', '#..#', '#..#', '.###', '...#', '...#', '.##.'],
+  "'": ['#', '#', '.', '.', '.', '.', '.'],
+  '-': ['...', '...', '...', '###', '...', '...', '...'],
+  '.': ['.', '.', '.', '.', '.', '.', '#']
+};
+const NAME_MAX = 24;
+// What a name becomes on the board: accents dropped, capitals, and only characters the font has
+function nameKey(raw) {
+  return String(raw == null ? '' : raw).normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase()
+    .replace(/[^A-Z0-9' .\-]/g, '').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX).trim();
+}
+// Width of a line in font pixels: a pixel between letters, three for a space
+function nameWidth(s) {
+  let x = 0;
+  for (const ch of s) x += ch === ' ' ? 2 : FONT[ch][0].length + 1;
+  return Math.max(0, x - 1);
+}
+// Splits a word in two: after a hyphen if it has one, otherwise where the halves come out closest in width
+function splitWord(w) {
+  let best = null;
+  const hy = [...w].map((ch, i) => (ch === '-' && i > 0 && i < w.length - 1 ? i + 1 : 0)).filter(Boolean);
+  for (const i of hy.length ? hy : w.split('').map((_, i) => i).slice(1)) {
+    const a = w.slice(0, i), b = w.slice(i), m = Math.max(nameWidth(a), nameWidth(b));
+    if (!best || m < best.m || (m === best.m && nameWidth(a) >= nameWidth(b))) best = { a, b, m };
+  }
+  return best ? [best.a, best.b] : [w];
+}
+// Lays the name out on n lines: whole words where possible, splitting the widest word only when there are too few.
+// The two halves of a split word join without a space if they end up on the same line.
+function nameLines(key, n) {
+  const toks = key.split(' ').filter(Boolean).map((t) => ({ t, glue: false }));
+  while (toks.length < n) {
+    let wi = -1;
+    toks.forEach((x, i) => { if (x.t.length > 1 && (wi < 0 || nameWidth(x.t) > nameWidth(toks[wi].t))) wi = i; });
+    if (wi < 0) break;
+    const [a, b] = splitWord(toks[wi].t);
+    toks.splice(wi, 1, { t: a, glue: toks[wi].glue }, { t: b, glue: true });
+  }
+  n = Math.min(n, toks.length);
+  const join = (part) => part.map((x, i) => (i && !x.glue ? ' ' : '') + x.t).join('');
+  let best = null;
+  const go = (start, left, acc) => {
+    if (left === 1) {
+      const lines = acc.concat([join(toks.slice(start))]), m = Math.max(...lines.map(nameWidth));
+      if (!best || m < best.m) best = { lines, m };
+      return;
+    }
+    for (let i = start + 1; i <= toks.length - left + 1; i++) go(i, left - 1, acc.concat([join(toks.slice(start, i))]));
+  };
+  go(0, n, []);
+  return best.lines;
+}
+const NAME_WIDE = 30; // font pixels on one line before a name wraps: about six letters, 60 cells
+function nameLayout(raw, lines) {
+  const key = nameKey(raw);
+  if (!key) return null;
+  let rows;
+  if (lines >= 1 && lines <= 3) rows = nameLines(key, lines);
+  else { // Auto: the fewest lines that keep every line within NAME_WIDE, up to five for very long names
+    rows = nameLines(key, 1);
+    for (let n = 2; n <= 5 && Math.max(...rows.map(nameWidth)) > NAME_WIDE; n++) {
+      const next = nameLines(key, n);
+      if (next.length === n && Math.max(...next.map(nameWidth)) < Math.max(...rows.map(nameWidth))) rows = next;
+    }
+  }
+  const pw = Math.max(...rows.map(nameWidth));
+  const s = rows.length === 1 && pw * 3 <= 36 ? 3 : 2; // very short names get chunkier letters
+  const W = pw * s, H = (rows.length * 7 + (rows.length - 1) * 2) * s, grid = new Uint8Array(W * H);
+  rows.forEach((line, li) => {
+    let x = Math.floor((pw - nameWidth(line)) / 2);
+    const y0 = li * 9;
+    for (const ch of line) {
+      if (ch === ' ') { x += 2; continue; }
+      const g = FONT[ch];
+      for (let r = 0; r < 7; r++) for (let c = 0; c < g[r].length; c++) if (g[r][c] === '#')
+        for (let dr = 0; dr < s; dr++) for (let dc = 0; dc < s; dc++) grid[((y0 + r) * s + dr) * W + (x + c) * s + dc] = 1;
+      x += g[0].length + 1;
+    }
+  });
+  return { key, rows, W, H, grid, scale: s };
+}
+function hashStr(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return h >>> 0; }
+function nameParams(raw, diff, lines) {
+  const lay = nameLayout(raw, lines);
+  if (!lay) return null;
+  const base = { W: lay.W, H: lay.H, shape: { name: lay.key }, grid: lay.grid, maxLen: 18, straight: 0.64, rows: lay.rows, fair: true };
+  // Difficulty changes how the arrows are drawn, never the letters, so the board is the same size on every setting
+  return Object.assign(applyDifficulty(base, diff || 'standard'), { W: base.W, H: base.H, grid: base.grid });
+}
+function generateName(raw, diff, lines) {
+  diff = diff || 'standard';
+  const p = nameParams(raw, diff, lines);
+  if (!p) return null;
+  const b = generateFrom(p, (hashStr(p.rows.join('/')) ^ 0x3c6ef372 ^ DIFF_SALT[diff]) | 0);
+  return Object.assign(b, { rows: p.rows });
+}
 // ===GEN-END===
 </script>
 
 <script>
 (() => {
   // Bump with every release so the installed app shows which version it is running
-  const APP_VERSION = '1.13.0';
-  const APP_BUILD = '2026-10-20';
+  const APP_VERSION = '1.14.0';
+  const APP_BUILD = '2026-12-02';
   const $ = (s) => document.querySelector(s);
   {
     const [y, m, d] = APP_BUILD.split('-').map(Number);
@@ -1134,7 +1322,7 @@ function generateFrom(p, seedBase) {
   const svg = $('#board'), stage = $('#stage');
   let G = null;
   let diff = DIFFICULTIES.includes(store.get('difficulty', 'standard')) ? store.get('difficulty', 'standard') : 'standard';
-  const stash = { levels: null, daily: null }; // a paused board for whichever tab you left
+  const stash = { levels: null, daily: null, name: null }; // a paused board for whichever tab you left
 
   // ---------- Dates (local calendar days) ----------
   const pad = (n) => String(n).padStart(2, '0');
@@ -1153,8 +1341,8 @@ function generateFrom(p, seedBase) {
   // ---------- Stats (kept in this browser) ----------
   const S = (() => {
     const saved = store.get('stats', null);
-    const base = { cleared: 0, perfect: 0, arrows: 0, playMs: 0, bestStreak: 0, daily: {}, times: {} };
-    if (saved && typeof saved === 'object') return Object.assign(base, saved, { daily: Object.assign({}, saved.daily), times: Object.assign({}, saved.times) });
+    const base = { cleared: 0, perfect: 0, arrows: 0, playMs: 0, bestStreak: 0, daily: {}, times: {}, names: {} };
+    if (saved && typeof saved === 'object') return Object.assign(base, saved, { daily: Object.assign({}, saved.daily), times: Object.assign({}, saved.times), names: Object.assign({}, saved.names) });
     base.cleared = Math.max(0, store.get('best', 1) - 1); // credit levels cleared before stats existed
     return base;
   })();
@@ -1288,15 +1476,22 @@ function generateFrom(p, seedBase) {
   }
 
   // ---------- Board setup ----------
-  // spec: { mode: 'levels', level } or { mode: 'daily', day: 'YYYY-MM-DD', replay }
+  // spec: { mode: 'levels', level }, { mode: 'daily', day: 'YYYY-MM-DD', replay } or { mode: 'name', name, lines }
   function loadBoard(spec, restore) {
     timerStop();
     disarmRestart();
     anims.clear();
+    let lv = null;
+    if (spec.mode === 'name') {
+      lv = generateName(spec.name, diff, spec.lines || 0);
+      if (!lv) spec = { mode: 'levels', level: store.get('level', 1) }; // nothing playable in that name
+      else rememberName(spec.name, spec.lines || 0);
+    }
     const level = Math.max(1, Math.floor(spec.level) || 1);
-    const lv = spec.mode === 'daily' ? generateDaily(numOf(spec.day), diff) : generateLevel(level, diff);
+    if (!lv) lv = spec.mode === 'daily' ? generateDaily(numOf(spec.day), diff) : generateLevel(level, diff);
     G = {
       mode: spec.mode, level, day: spec.day || null, replay: !!spec.replay, diff,
+      name: spec.mode === 'name' ? cleanName(spec.name) : null, lines: spec.lines || 0, nameId: lv.rows ? lv.rows.join('/') : null,
       W: lv.W, H: lv.H, mask: lv.mask, shape: lv.shape,
       arrows: lv.arrows.map((a, i) => ({ id: i, cells: a.cells, dir: a.dir, removed: false, busy: false, pending: false })),
       occ: null, hearts: 3, misses: 0, left: lv.arrows.length, over: false, hintId: -1, hintTimer: 0, hintsUsed: 0, mulligans: 0, elapsed: 0, running: 0, started: false
@@ -1327,7 +1522,7 @@ function generateFrom(p, seedBase) {
     else timerStart();
   }
   const loadLevel = (level) => loadBoard({ mode: 'levels', level });
-  const restartBoard = () => loadBoard({ mode: G.mode, level: G.level, day: G.day, replay: G.replay });
+  const restartBoard = () => loadBoard({ mode: G.mode, level: G.level, day: G.day, replay: G.replay, name: G.name, lines: G.lines });
 
   // Brings back a board you left on the other tab, exactly as it was
   function resumeBoard(saved) {
@@ -1361,9 +1556,19 @@ function generateFrom(p, seedBase) {
     if (G) stash[G.mode] = G;
     if (m === 'daily') openDaily(); else openLevels(level);
   }
+  // A name board: picks up where you left it if you come back to the same name
+  function playName(name, lines) {
+    lines = lines || 0;
+    if (!nameKey(name)) return;
+    timerStop();
+    if (G) stash[G.mode] = G;
+    const st = stash.name, lay = nameLayout(name, lines);
+    if (st && !st.over && st.diff === diff && st.nameId === lay.rows.join('/')) { st.name = cleanName(name); rememberName(name, lines); return resumeBoard(st); }
+    loadBoard({ mode: 'name', name, lines });
+  }
   function syncTabs() {
     const daily = G && G.mode === 'daily';
-    $('#tabLevels').setAttribute('aria-selected', String(!daily));
+    $('#tabLevels').setAttribute('aria-selected', String(!!G && G.mode === 'levels'));
     $('#tabDaily').setAttribute('aria-selected', String(daily));
     $('#dailyDot').hidden = !!S.daily[todayKey()];
   }
@@ -1380,6 +1585,15 @@ function generateFrom(p, seedBase) {
     svg.setAttribute('viewBox', `0 0 ${G.W} ${G.H}`);
     let dd = '';
     for (let r = 0; r < G.H; r++) for (let c = 0; c < G.W; c++) if (G.mask[r * G.W + c]) dd += `M${c + 0.44} ${r + 0.5}a.06 .06 0 1 0 .12 0a.06 .06 0 1 0 -.12 0`;
+    if (G.mode === 'name') { // the letters, shaded faintly behind the arrows so the name reads at a glance
+      let ld = '';
+      for (let r = 0; r < G.H; r++) for (let c = 0; c < G.W; c++) {
+        if (!G.mask[r * G.W + c]) continue;
+        let e = c; while (e + 1 < G.W && G.mask[r * G.W + e + 1]) e++;
+        ld += `M${c} ${r}h${e - c + 1}v1h-${e - c + 1}z`; c = e;
+      }
+      el('path', { class: 'letters', d: ld }, svg);
+    }
     el('path', { class: 'dot', d: dd }, svg);
     G.trails = el('g', {}, svg);
     halo = null;
@@ -1407,9 +1621,13 @@ function generateFrom(p, seedBase) {
   }
 
   function updateHud(lostIndex) {
-    const daily = G.mode === 'daily';
-    $('#lvlLabel').textContent = (daily ? 'Daily' : 'Level') + (diff !== 'standard' ? ' · ' + cap(diff) : '');
-    $('#lvlNum').textContent = daily ? prettyDay(G.day) : G.level;
+    const daily = G.mode === 'daily', named = G.mode === 'name';
+    $('#lvlLabel').textContent = (daily ? 'Daily' : named ? 'Name puzzle' : 'Level') + (diff !== 'standard' ? ' · ' + cap(diff) : '');
+    const num = $('#lvlNum');
+    num.textContent = daily ? prettyDay(G.day) : named ? G.name : G.level;
+    num.classList.toggle('is-name', named);
+    num.title = named ? G.name : '';
+    fitName();
     const h = $('#hearts');
     if (settings.relaxed) {
       h.classList.remove('mull');
@@ -1424,15 +1642,28 @@ function generateFrom(p, seedBase) {
         if (lost) lost.classList.add('pop');
       }
     }
-    $('#meta').textContent = `${G.shape ? G.shape + ' · ' : ''}${G.W} × ${G.H} · ${G.left} ${G.left === 1 ? 'arrow' : 'arrows'} left`;
+    $('#meta').textContent = `${G.shape && !named ? G.shape + ' · ' : ''}${G.W} × ${G.H} · ${G.left} ${G.left === 1 ? 'arrow' : 'arrows'} left`;
     $('#clock').textContent = fmtTime(elapsedMs());
     syncClockColor();
     syncBestTag();
+    fitName();
     updateHintBtn();
     const tip = $('#tip');
-    if (G.mode === 'levels' && G.level <= 2) { tip.textContent = G.level === 1 ? 'Tap an arrow to slide it off the board. It only leaves if nothing sits in its lane.' : 'Tap a blocked arrow and it turns red. It leaves on its own once the arrow in its way is gone.'; tip.hidden = false; }
+    if (named && store.get('best', 1) <= 1 && !S.cleared) { tip.textContent = 'Tap an arrow to slide it off the board. It only leaves if nothing sits in its lane.'; tip.hidden = false; }
+    else if (G.mode === 'levels' && G.level <= 2) { tip.textContent = G.level === 1 ? 'Tap an arrow to slide it off the board. It only leaves if nothing sits in its lane.' : 'Tap a blocked arrow and it turns red. It leaves on its own once the arrow in its way is gone.'; tip.hidden = false; }
     else if (G.W >= 14 && !store.get('zoomTipDone', false)) { tip.textContent = 'Pinch to zoom in on big boards. Drag to move around while zoomed.'; tip.hidden = false; }
     else tip.hidden = true;
+  }
+
+  // A name in the top bar shrinks until it fits beside the hearts and best time (an ellipsis only below 20px)
+  function fitName() {
+    const num = $('#lvlNum');
+    if (!num.classList.contains('is-name')) { num.style.fontSize = ''; return; }
+    const sig = num.textContent + '|' + $('#bestTag').hidden + '|' + window.innerWidth;
+    if (num.dataset.fit === sig) return;
+    num.dataset.fit = sig; num.style.fontSize = '';
+    let fs = parseFloat(getComputedStyle(num).fontSize) || 40;
+    while (num.scrollWidth > num.clientWidth + 1 && fs > 20) { fs -= 2; num.style.fontSize = fs + 'px'; }
   }
 
   // ---------- Play ----------
@@ -1547,15 +1778,9 @@ function generateFrom(p, seedBase) {
       if (G.level + 1 > store.get('best', 1)) store.set('best', G.level + 1);
       S.cleared++;
       if (G.misses === 0) S.perfect++;
-      // Personal best for this level at this difficulty
-      // A run replaces the saved best only if it ranks higher once mulligans are taken off,
-      // so for runs without a mulligan this is simply "faster wins", exactly as before.
-      const key = `${G.diff}:${G.level}`, prev = S.times[key], ms = Math.round(G.elapsed), n = G.arrows.length;
-      G.prevRec = prev ? Object.assign({}, prev, { arrows: prev.arrows || n, mulligans: prev.mulligans || 0 }) : null;
-      G.prevBest = prev ? prev.ms : null;
-      G.newBest = !prev || rankValue(n, ms, G.mulligans) > rankValue(G.prevRec.arrows, prev.ms, G.prevRec.mulligans);
-      if (G.newBest) S.times[key] = { ms, misses: G.misses, hints: G.hintsUsed, mulligans: G.mulligans, day: todayKey(), plays: (prev ? prev.plays || 1 : 0) + 1, arrows: n };
-      else { prev.plays = (prev.plays || 1) + 1; prev.arrows = n; }
+      recordRun(S.times, `${G.diff}:${G.level}`); // personal best for this level at this difficulty
+    } else if (G.mode === 'name') {
+      recordRun(S.names, `${G.diff}:${G.nameId}`, { name: G.name, lines: G.lines });
     } else if (!G.replay && !S.daily[G.day]) {
       S.daily[G.day] = { ms: Math.round(G.elapsed), misses: G.misses, mulligans: G.mulligans, diff: G.diff };
       S.bestStreak = Math.max(S.bestStreak || 0, currentStreak());
@@ -1563,6 +1788,17 @@ function generateFrom(p, seedBase) {
     saveStats();
     syncTabs();
     setTimeout(() => { if (G === g0) { sound.chime(); showWin(); } }, 600 + delay);
+  }
+
+  // Saves this run as the best for its board if it beats the one on file. A run replaces the saved best only
+  // if it ranks higher once mulligans are taken off, so without a mulligan this is simply "faster wins".
+  function recordRun(table, key, extra) {
+    const prev = table[key], ms = Math.round(G.elapsed), n = G.arrows.length;
+    G.prevRec = prev ? Object.assign({}, prev, { arrows: prev.arrows || n, mulligans: prev.mulligans || 0 }) : null;
+    G.prevBest = prev ? prev.ms : null;
+    G.newBest = !prev || rankValue(n, ms, G.mulligans) > rankValue(G.prevRec.arrows, prev.ms, G.prevRec.mulligans);
+    if (G.newBest) table[key] = Object.assign({ ms, misses: G.misses, hints: G.hintsUsed, mulligans: G.mulligans, day: todayKey(), plays: (prev ? prev.plays || 1 : 0) + 1, arrows: n }, extra);
+    else { prev.plays = (prev.plays || 1) + 1; prev.arrows = n; }
   }
 
   let winAction = null, winAltAction = null;
@@ -1582,6 +1818,7 @@ function generateFrom(p, seedBase) {
   function boardBest() {
     if (!G) return null;
     if (G.mode === 'levels') { const r = S.times[`${G.diff}:${G.level}`]; return r ? r.ms : null; }
+    if (G.mode === 'name') { const r = S.names[`${G.diff}:${G.nameId}`]; return r ? r.ms : null; }
     return S.daily[G.day] && (G.replay || G.over) ? S.daily[G.day].ms : null;
   }
   function syncBestTag() {
@@ -1614,7 +1851,8 @@ function generateFrom(p, seedBase) {
   function showWin() {
     const daily = G.mode === 'daily';
     const streak = $('#winStreak');
-    const pts = runScore(G.arrows.length, Math.round(G.elapsed), G.diff, G.mulligans);
+    const named = G.mode === 'name';
+    const pts = named ? null : runScore(G.arrows.length, Math.round(G.elapsed), G.diff, G.mulligans); // name boards aren't scored
     const pr = G.mode === 'levels' ? G.prevRec : null;
     const prevPts = pr ? runScore(pr.arrows, pr.ms, G.diff, pr.mulligans) : null;
     showScore(pts, G.newBest && pts != null && prevPts != null && Math.round(pts * 10) > Math.round(prevPts * 10), G.mulligans);
@@ -1625,6 +1863,19 @@ function generateFrom(p, seedBase) {
       $('#winDetail').textContent = `${fmtTime(G.elapsed)} · ${G.arrows.length} arrows · ${missText(G.misses)}${hintText(G.hintsUsed)}${mullTag(G.mulligans)}${first}`;
       streak.textContent = streakText(); streak.hidden = false;
       setWinButtons('Back to levels', () => switchMode('levels'), 'See stats', openStats);
+    } else if (named) {
+      const ms = Math.round(G.elapsed), prev = G.prevBest, m = G.mulligans, pr = G.prevRec;
+      const clean = !m && !(pr && pr.mulligans);
+      $('#winEyebrow').textContent = 'Name puzzle' + (G.diff !== 'standard' ? ` · ${cap(G.diff)}` : '');
+      $('#winTitle').textContent = G.name;
+      $('#winDetail').textContent = `Cleared in ${fmtBest(ms)} · ${G.arrows.length} arrows · ${missText(G.misses)}${hintText(G.hintsUsed)}${mullTag(m)}`;
+      if (prev == null) streak.textContent = 'Your first time on this name. Share it from Settings and see who clears it fastest.';
+      else if (clean && G.newBest) streak.textContent = `${fmtDiff(prev - ms)} faster than your old best of ${fmtBest(prev)}.`;
+      else if (clean) streak.textContent = `Your best is still ${fmtBest(prev)}, ${fmtDiff(ms - prev)} faster.`;
+      else if (G.newBest) streak.textContent = 'This run is now your best on this name.';
+      else streak.textContent = `Your best is still ${fmtBest(prev)}${mullTag(pr.mulligans)}.`;
+      streak.hidden = false;
+      setWinButtons('Back to levels', () => switchMode('levels'), 'Play it again', restartBoard);
     } else {
       const ms = Math.round(G.elapsed), prev = G.prevBest, m = G.mulligans, scored = pts != null;
       const clean = !m && !(pr && pr.mulligans); // neither run used a mulligan: compare times, as before
@@ -1657,9 +1908,9 @@ function generateFrom(p, seedBase) {
   }
 
   function showLose() {
-    $('#loseEyebrow').textContent = G.mode === 'daily' ? `Daily · ${prettyDay(G.day)}` : `Level ${G.level}`;
+    $('#loseEyebrow').textContent = G.mode === 'daily' ? `Daily · ${prettyDay(G.day)}` : G.mode === 'name' ? `Name puzzle · ${G.name}` : `Level ${G.level}`;
     const next = G.mulligans + 1, off = Math.round((1 - Math.pow(MULLIGAN_KEEP, next)) * 100);
-    $('#loseText').textContent = SCORE_MULT[G.diff]
+    $('#loseText').textContent = SCORE_MULT[G.diff] && G.mode !== 'name'
       ? `Take a mulligan to keep this board as it is with three fresh hearts. ${next === 1 ? 'It takes 25% off this run\'s score.' : `This run's score would end up ${off}% lower.`}`
       : 'Take a mulligan to keep this board as it is with three fresh hearts, or start it over.';
     $('#mulliganBtn').textContent = next === 1 ? 'Take a mulligan' : 'Take another mulligan';
@@ -2074,9 +2325,11 @@ function generateFrom(p, seedBase) {
   function setDifficulty(d) {
     if (d === diff || !DIFFICULTIES.includes(d)) return;
     diff = d; store.set('difficulty', d);
-    stash.levels = stash.daily = null;
+    stash.levels = stash.daily = stash.name = null;
     syncDiff();
-    if (G.mode === 'daily') { G = null; openDaily(); } else loadLevel(G.level);
+    if (G.mode === 'daily') { G = null; openDaily(); }
+    else if (G.mode === 'name') loadBoard({ mode: 'name', name: G.name, lines: G.lines });
+    else loadLevel(G.level);
     timerStop(); // the settings sheet is still open
   }
   function openSheet() {
@@ -2089,6 +2342,7 @@ function generateFrom(p, seedBase) {
     disarmReset();
     syncStepper();
     syncBackupSub(); backupStatus(''); $('#restoreBox').hidden = true; pendingRestore = null;
+    openNameBox(); nameStatus('');
     $('#sheet').hidden = false;
     $('#closeSheet').focus({ preventScroll: true });
   }
@@ -2097,6 +2351,101 @@ function generateFrom(p, seedBase) {
 
   $('#settingsBtn').addEventListener('click', () => { if (!justTouchedBoard()) openSheet(); });
   $('#closeSheet').addEventListener('click', closeSheet);
+
+  // ---------- Name puzzles ----------
+  // Links always point at the public copy of the game, so they work for anyone who taps them
+  const PUBLIC_URL = 'https://mmzeller.github.io/slipway/';
+  const escHtml = (t) => String(t).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  function cleanName(n) { return String(n == null ? '' : n).replace(/\s+/g, ' ').trim().slice(0, NAME_MAX).trim(); }
+  function recentNames() { const l = store.get('recentNames', []); return Array.isArray(l) ? l.filter((x) => x && nameKey(x.name)) : []; }
+  function rememberName(name, lines) {
+    const n = cleanName(name), k = nameLayout(n, lines || 0).rows.join('/');
+    const list = recentNames().filter((x) => nameLayout(x.name, x.lines || 0).rows.join('/') !== k);
+    list.unshift({ name: n, lines: lines || 0 });
+    store.set('recentNames', list.slice(0, 8));
+  }
+  function nameLink(name, lines) {
+    const base = /\.github\.io$/.test(location.hostname) ? location.origin + location.pathname : PUBLIC_URL;
+    return base + '?name=' + encodeURIComponent(cleanName(name)) + (lines ? '&lines=' + lines : '');
+  }
+  let pickLines = 0;
+  function nameStatus(msg) { const el = $('#nameStatus'); el.textContent = msg || ''; el.hidden = !msg; }
+  function syncNameBox() {
+    const raw = $('#nameInput').value, key = nameKey(raw);
+    const most = Math.min(3, key.replace(/ /g, '').length);
+    if (pickLines > most) pickLines = 0;
+    for (const b of document.querySelectorAll('#nameLinesSeg button')) {
+      b.setAttribute('aria-pressed', String(+b.dataset.lines === pickLines));
+      b.disabled = +b.dataset.lines > most;
+    }
+    const lay = key ? nameLayout(raw, pickLines) : null;
+    $('#namePlayBtn').disabled = $('#nameShareBtn').disabled = !lay;
+    $('#namePreviewBox').hidden = !lay;
+    for (const c of document.querySelectorAll('#nameRecent .name-chip')) {
+      const x = recentNames()[+c.dataset.i];
+      c.setAttribute('aria-pressed', String(!!(x && lay && nameLayout(x.name, x.lines || 0).rows.join('/') === lay.rows.join('/'))));
+    }
+    if (!lay) { nameStatus(raw.trim() ? 'Name boards use the letters A to Z, numbers, hyphens, apostrophes and periods.' : ''); return; }
+    nameStatus('');
+    // The outline the arrows will fill, one run of cells at a time
+    let d = '';
+    for (let r = 0; r < lay.H; r++) {
+      for (let c = 0; c < lay.W; c++) {
+        if (!lay.grid[r * lay.W + c]) continue;
+        let e = c; while (e + 1 < lay.W && lay.grid[r * lay.W + e + 1]) e++;
+        d += `M${c} ${r}h${e - c + 1}v1h-${e - c + 1}z`; c = e;
+      }
+    }
+    const pv = $('#namePreview');
+    pv.setAttribute('viewBox', `-1 -1 ${lay.W + 2} ${lay.H + 2}`);
+    pv.innerHTML = `<path d="${d}"/>`;
+    const plain = raw.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim().slice(0, NAME_MAX).trim();
+    const rec = S.names[`${diff}:${lay.rows.join('/')}`];
+    $('#nameInfo').textContent = `${lay.W} × ${lay.H} board` + (rec ? ` · your best ${fmtBest(rec.ms)}` : '') +
+      (plain !== key ? '. Letters the font doesn\'t have are left out.' : '');
+  }
+  function syncRecent() {
+    const list = recentNames(), box = $('#nameRecent');
+    box.hidden = !list.length;
+    box.innerHTML = list.map((x, i) => {
+      const rec = S.names[`${diff}:${nameLayout(x.name, x.lines || 0).rows.join('/')}`];
+      const t = rec ? fmtBest(rec.ms) : '';
+      return `<button type="button" class="name-chip" data-i="${i}" aria-pressed="false" aria-label="${escHtml(x.name)}${x.lines ? `, ${x.lines} ${x.lines === 1 ? 'line' : 'lines'}` : ''}${t ? ', best ' + t : ''}"><b>${escHtml(x.name)}</b>${t ? `<span>${t}</span>` : ''}</button>`;
+    }).join('');
+  }
+  function openNameBox() {
+    if (G && G.mode === 'name' && !$('#nameInput').value) { $('#nameInput').value = G.name; pickLines = G.lines || 0; }
+    syncRecent();
+    syncNameBox();
+  }
+  $('#nameInput').addEventListener('input', () => syncNameBox());
+  $('#nameInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('#namePlayBtn').click(); } });
+  for (const b of document.querySelectorAll('#nameLinesSeg button')) b.addEventListener('click', () => { pickLines = +b.dataset.lines; syncNameBox(); });
+  // A recent name fills the box, so you can look at it again, share it or play it
+  $('#nameRecent').addEventListener('click', (e) => {
+    const c = e.target.closest('.name-chip'); if (!c) return;
+    const x = recentNames()[+c.dataset.i]; if (!x) return;
+    $('#nameInput').value = x.name; pickLines = x.lines || 0; syncNameBox();
+  });
+  $('#namePlayBtn').addEventListener('click', () => {
+    const name = cleanName($('#nameInput').value);
+    if (!nameKey(name)) return;
+    $('#nameInput').blur();
+    $('#sheet').hidden = true; disarmReset();
+    playName(name, pickLines);
+  });
+  $('#nameShareBtn').addEventListener('click', async () => {
+    const name = cleanName($('#nameInput').value);
+    if (!nameKey(name)) return;
+    const url = nameLink(name, pickLines), text = `A Slipway puzzle made from the name ${name}`;
+    rememberName(name, pickLines); syncRecent(); syncNameBox();
+    if (navigator.share) {
+      try { await navigator.share({ title: 'Slipway', text, url }); nameStatus('Link shared. Anyone who opens it gets this board.'); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    try { await navigator.clipboard.writeText(url); nameStatus(`Link copied: ${url}`); }
+    catch (e) { nameStatus(`Copy this link: ${url}`); }
+  });
   $('#sheet').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeSheet(); });
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
@@ -2140,7 +2489,7 @@ function generateFrom(p, seedBase) {
   // ---------- Back up and restore ----------
   // A home-screen app keeps its own storage, and removing it from the home screen erases that storage,
   // so progress can be saved to a file and brought back here or on another device.
-  const BACKUP_KEYS = ['level', 'best', 'difficulty', 'relaxed', 'sound', 'careful', 'stats', 'timesSort', 'timesOpen', 'timesGroups', 'zoomTipDone', 'unclearTips'];
+  const BACKUP_KEYS = ['level', 'best', 'difficulty', 'relaxed', 'sound', 'careful', 'stats', 'timesSort', 'timesOpen', 'timesGroups', 'zoomTipDone', 'unclearTips', 'recentNames'];
   const longDay = (d) => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
   function backupStatus(msg, bad) { const el = $('#backupStatus'); el.textContent = msg; el.hidden = !msg; el.classList.toggle('bad', !!bad); }
   function syncBackupSub() {
@@ -2191,6 +2540,13 @@ function generateFrom(p, seedBase) {
     out.expertV2 = true;
     out.times = Object.assign({}, cur.times);
     for (const [k, b] of Object.entries(bak.times || {})) out.times[k] = out.times[k] ? betterRun(k, out.times[k], b) : b;
+    out.names = Object.assign({}, cur.names);
+    for (const [k, b] of Object.entries(bak.names || {})) {
+      const c = out.names[k];
+      if (!c) { out.names[k] = b; continue; }
+      const win = rankValue(b.arrows || 1, b.ms, b.mulligans) >= rankValue(c.arrows || 1, c.ms, c.mulligans) ? b : c;
+      out.names[k] = Object.assign({}, win, { plays: Math.max(b.plays || 1, c.plays || 1) });
+    }
     out.daily = Object.assign({}, cur.daily);
     for (const [k, b] of Object.entries(bak.daily || {})) { const c = out.daily[k]; out.daily[k] = c && (c.ms || Infinity) < (b.ms || Infinity) ? c : b; }
     if (cur.archivedTimes || bak.archivedTimes) out.archivedTimes = Object.assign({}, cur.archivedTimes, bak.archivedTimes);
@@ -2237,7 +2593,7 @@ function generateFrom(p, seedBase) {
     for (const k of BACKUP_KEYS) if (out[k] !== undefined) store.set(k, out[k]);
     // Apply it to the running game too. (Reloading instead can lose writes made just before it in some browsers.)
     for (const k of Object.keys(S)) delete S[k];
-    Object.assign(S, { cleared: 0, perfect: 0, arrows: 0, playMs: 0, bestStreak: 0, daily: {}, times: {} }, out.stats);
+    Object.assign(S, { cleared: 0, perfect: 0, arrows: 0, playMs: 0, bestStreak: 0, daily: {}, times: {}, names: {} }, out.stats);
     settings.relaxed = !!out.relaxed; settings.sound = out.sound !== false; settings.careful = out.careful !== false;
     if (DIFFICULTIES.includes(out.difficulty)) diff = out.difficulty;
     const ts = out.timesSort; timesSort = ts && SORTS[ts.key] && (ts.dir === 'asc' || ts.dir === 'desc') ? ts : { key: 'level', dir: 'asc' };
@@ -2245,7 +2601,7 @@ function generateFrom(p, seedBase) {
     timesGroups = out.timesGroups && typeof out.timesGroups === 'object' ? out.timesGroups : {};
     syncDiff();
     $('#sheet').hidden = true; disarmReset();
-    stash.levels = stash.daily = null; G = null;
+    stash.levels = stash.daily = stash.name = null; G = null;
     loadLevel(store.get('level', 1));
     toast('Backup restored');
   });
@@ -2525,11 +2881,12 @@ function generateFrom(p, seedBase) {
   // ---------- Resize ----------
   if (window.ResizeObserver) new ResizeObserver(layout).observe(stage);
   window.addEventListener('resize', layout);
+  window.addEventListener('resize', fitName);
 
   // ---------- Boot (keeps your place across page updates) ----------
   const hot = window.claude && window.claude.hot;
   if (hot && typeof hot.snapshot === 'function') {
-    hot.snapshot(() => G ? { gen: GEN_VERSION, mode: G.mode, day: G.day, replay: G.replay, diff: G.diff, elapsed: elapsedMs(), level: G.level, removed: G.arrows.filter((a) => a.removed).map((a) => a.id), pending: G.arrows.filter((a) => a.pending && !a.removed).map((a) => a.id), hearts: G.hearts, misses: G.misses, hintsUsed: G.hintsUsed, hintId: G.hintId, mulligans: G.mulligans } : {});
+    hot.snapshot(() => G ? { gen: GEN_VERSION, mode: G.mode, day: G.day, replay: G.replay, diff: G.diff, name: G.name, lines: G.lines, elapsed: elapsedMs(), level: G.level, removed: G.arrows.filter((a) => a.removed).map((a) => a.id), pending: G.arrows.filter((a) => a.pending && !a.removed).map((a) => a.id), hearts: G.hearts, misses: G.misses, hintsUsed: G.hintsUsed, hintId: G.hintId, mulligans: G.mulligans } : {});
   }
   // A one-time ?level=N link carries progress over from another copy of the game
   try {
@@ -2540,13 +2897,26 @@ function generateFrom(p, seedBase) {
       history.replaceState(null, '', location.pathname + location.hash);
     }
   } catch (e) {}
+  // A ?name= link opens that name's board, once
+  let linkName = null;
+  try {
+    const q = new URLSearchParams(location.search), n = q.get('name');
+    if (n && nameKey(n)) {
+      const l = parseInt(q.get('lines'), 10);
+      linkName = { name: cleanName(n), lines: l >= 1 && l <= 3 ? l : 0 };
+      q.delete('name'); q.delete('lines');
+      history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
+    }
+  } catch (e) {}
   function start(data) {
     syncDiff();
-    if (data && data.mode === 'daily' && data.day === todayKey()) {
+    if (linkName) loadBoard({ mode: 'name', name: linkName.name, lines: linkName.lines });
+    else if (data && data.mode === 'name' && data.name && nameKey(data.name)) loadBoard({ mode: 'name', name: data.name, lines: data.lines || 0 }, data);
+    else if (data && data.mode === 'daily' && data.day === todayKey()) {
       if (S.daily[data.day] && !data.replay) openDaily();
       else loadBoard({ mode: 'daily', day: data.day, replay: data.replay }, data);
     }
-    else if (data && Number.isFinite(data.level) && data.mode !== 'daily') loadBoard({ mode: 'levels', level: data.level }, data);
+    else if (data && Number.isFinite(data.level) && data.mode === 'levels') loadBoard({ mode: 'levels', level: data.level }, data);
     else loadLevel(store.get('level', 1));
   }
   if (hot && typeof hot.ready === 'function') hot.ready(start);

@@ -2,6 +2,12 @@
 
 The version shows at the bottom of the Settings screen in the app.
 
+## 1.14.0 · Dec 2, 2026
+- Name puzzles: type a name in Settings and its letters become a board of arrows. A preview shows the board before you play, and you can choose how many lines the name takes
+- Share link: anyone who opens it plays that same name board, on whichever difficulty they use
+- Each name keeps its own best time, and the names you've played or shared are listed in Settings so you can come back to them
+- Backups include name puzzle times and the recent names list
+
 ## 1.13.0 · Oct 20, 2026
 - Back up progress: Settings can save your levels, best times, scores, streaks and settings to a file, and Restore brings them back. Use it before removing the app from your home screen, which erases its saved progress
 - Restoring merges with what's already here instead of overwriting it: on each level the better run wins, and dailies from both are kept
