@@ -158,6 +158,8 @@ header > div:first-child{min-width:0}
 .card h2{font-family:var(--font-display);font-weight:400;font-size:36px;line-height:1.02;margin:0;text-wrap:balance}
 .card p{margin:0;color:var(--muted);font-size:15px;line-height:1.45}
 .card .actions{display:grid;gap:8px;margin-top:12px}
+.gift-art{display:block;width:100%;height:auto;max-height:120px;margin:6px 0 2px}
+.gift-art path{fill:var(--accent)}
 .streak-line{font-weight:700;color:var(--ink)!important}
 
 /* Bottom controls */
@@ -290,6 +292,12 @@ button{font:inherit;color:inherit}
 .maker{display:grid;gap:2px;margin-top:14px;padding:14px;border-radius:14px;border:1.5px dashed var(--line)}
 .maker .name-input{margin-top:10px}
 .maker .btn.quiet{margin-top:6px}
+.maker .push-btn{width:100%;margin-top:10px}
+.push-setup{display:grid;gap:2px;margin-top:10px}
+.pushed{margin-top:12px}
+.pushed .name-recent{margin-top:6px}
+.name-chip .x{font-size:16px;line-height:1;color:var(--muted);margin-left:2px}
+.name-chip.armed{border-color:var(--danger);color:var(--danger)}
 .version{cursor:default;-webkit-user-select:none;user-select:none}
 .name-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;height:32px;padding-inline:12px;border-radius:999px;border:1.5px solid var(--line);background:var(--paper);color:var(--ink);font:inherit;font-weight:700;font-size:13px;cursor:pointer}
 .name-chip span{font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums}
@@ -372,6 +380,19 @@ label.btn{-webkit-user-select:none;user-select:none}
         <div class="actions">
           <button class="btn primary" id="nextBtn" type="button">Next level</button>
           <button class="btn quiet" id="winAltBtn" type="button" hidden>See stats</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="overlay" id="giftOv" hidden>
+      <div class="card" role="dialog" aria-labelledby="giftTitle" aria-describedby="giftText">
+        <div class="eyebrow">Surprise puzzle</div>
+        <h2 id="giftTitle">Name</h2>
+        <svg class="gift-art" id="giftArt" aria-hidden="true"></svg>
+        <p id="giftText">A new name board just arrived.</p>
+        <div class="actions">
+          <button class="btn primary" id="giftPlay" type="button">Play it now</button>
+          <button class="btn quiet" id="giftLater" type="button">Later</button>
         </div>
       </div>
     </div>
@@ -471,7 +492,7 @@ label.btn{-webkit-user-select:none;user-select:none}
     </form>
     <div class="maker" id="makerBox" hidden>
       <div class="row-title">Make a name puzzle</div>
-      <div class="row-sub">Only a device with your maker key can make these. Anyone you send the link to can play it, and links can't be edited into other names.</div>
+      <div class="row-sub">Only a device with your maker key can make these. Share a link with one person, or push the name to every player as a surprise.</div>
       <input class="name-input" id="nameInput" type="text" maxlength="24" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="go" placeholder="Type a name" aria-label="Name for the puzzle">
       <div class="name-preview" id="namePreviewBox" hidden>
         <svg id="namePreview" aria-hidden="true"></svg>
@@ -488,8 +509,21 @@ label.btn{-webkit-user-select:none;user-select:none}
       </div>
       <div class="sheet-actions">
         <button class="btn" id="nameShareBtn" type="button" disabled>Share link</button>
-        <button class="btn primary" id="namePlayBtn" type="button" disabled>Play name</button>
+        <button class="btn" id="namePlayBtn" type="button" disabled>Play name</button>
       </div>
+      <button class="btn primary push-btn" id="namePushBtn" type="button" disabled>Push to everyone</button>
+      <form class="push-setup" id="pushSetup" novalidate hidden>
+        <div class="row-sub">To push from this device, paste a GitHub token that can write to the slipway repository. It stays on this device.</div>
+        <div class="name-paste">
+          <input class="name-input" id="pushTokenInput" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…" aria-label="GitHub token">
+          <button class="btn" id="pushTokenGo" type="submit">Save</button>
+        </div>
+      </form>
+      <div class="pushed" id="pushedBox" hidden>
+        <div class="row-sub" id="pushedSub">Pushed to everyone</div>
+        <div class="name-recent" id="pushedList"></div>
+      </div>
+      <button class="btn quiet" id="pushTokenOff" type="button" hidden>Remove GitHub token</button>
       <button class="btn quiet" id="makerOff" type="button">Remove maker key</button>
     </div>
     <form class="maker" id="makerUnlock" novalidate hidden>
@@ -1323,7 +1357,7 @@ function generateName(raw, diff, lines) {
 <script>
 (() => {
   // Bump with every release so the installed app shows which version it is running
-  const APP_VERSION = '1.15.0';
+  const APP_VERSION = '1.16.0';
   const APP_BUILD = '2026-12-02';
   const $ = (s) => document.querySelector(s);
   {
@@ -1388,7 +1422,7 @@ function generateName(raw, diff, lines) {
   }
 
   // ---------- Timer: starts on the first arrow tap, then runs only while the board is on screen and in play ----------
-  function sheetsOpen() { return !$('#sheet').hidden || !$('#statsSheet').hidden; }
+  function sheetsOpen() { return !$('#sheet').hidden || !$('#statsSheet').hidden || !$('#giftOv').hidden; }
   function timerStart() { if (G && G.started && !G.over && !G.running && !document.hidden && !sheetsOpen()) G.running = performance.now(); }
   function timerStop() {
     if (G && G.running) { const d = performance.now() - G.running; G.elapsed += d; G.running = 0; S.playMs += d; saveStats(); }
@@ -2442,6 +2476,19 @@ function generateName(raw, diff, lines) {
     $('#makerBox').hidden = !maker;
     if (maker) $('#makerUnlock').hidden = true;
   }
+  // The outline a name's arrows will fill, drawn one run of cells at a time
+  function drawOutline(svgEl, lay) {
+    let d = '';
+    for (let r = 0; r < lay.H; r++) {
+      for (let c = 0; c < lay.W; c++) {
+        if (!lay.grid[r * lay.W + c]) continue;
+        let e = c; while (e + 1 < lay.W && lay.grid[r * lay.W + e + 1]) e++;
+        d += `M${c} ${r}h${e - c + 1}v1h-${e - c + 1}z`; c = e;
+      }
+    }
+    svgEl.setAttribute('viewBox', `-1 -1 ${lay.W + 2} ${lay.H + 2}`);
+    svgEl.innerHTML = `<path d="${d}"/>`;
+  }
   let pickLines = 0;
   function syncNameBox() {
     const raw = $('#nameInput').value, key = nameKey(raw);
@@ -2452,22 +2499,11 @@ function generateName(raw, diff, lines) {
       b.disabled = +b.dataset.lines > most;
     }
     const lay = key ? nameLayout(raw, pickLines) : null;
-    $('#namePlayBtn').disabled = $('#nameShareBtn').disabled = !lay;
+    $('#namePlayBtn').disabled = $('#nameShareBtn').disabled = $('#namePushBtn').disabled = !lay;
     $('#namePreviewBox').hidden = !lay;
     if (!lay) { if (raw.trim()) nameStatus('Name boards use the letters A to Z, numbers, hyphens, apostrophes and periods.'); return; }
     if (!$('#nameStatus').classList.contains('bad')) nameStatus('');
-    // The outline the arrows will fill, one run of cells at a time
-    let d = '';
-    for (let r = 0; r < lay.H; r++) {
-      for (let c = 0; c < lay.W; c++) {
-        if (!lay.grid[r * lay.W + c]) continue;
-        let e = c; while (e + 1 < lay.W && lay.grid[r * lay.W + e + 1]) e++;
-        d += `M${c} ${r}h${e - c + 1}v1h-${e - c + 1}z`; c = e;
-      }
-    }
-    const pv = $('#namePreview');
-    pv.setAttribute('viewBox', `-1 -1 ${lay.W + 2} ${lay.H + 2}`);
-    pv.innerHTML = `<path d="${d}"/>`;
+    drawOutline($('#namePreview'), lay);
     const plain = raw.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim().slice(0, NAME_MAX).trim();
     const rec = S.names[`${diff}:${lay.rows.join('/')}`];
     $('#nameInfo').textContent = `${lay.W} × ${lay.H} board` + (rec ? ` · your best ${fmtBest(rec.ms)}` : '') +
@@ -2478,7 +2514,7 @@ function generateName(raw, diff, lines) {
     $('#nameLinkInput').value = '';
     $('#makerUnlock').hidden = true; versionTaps = 0;
     syncNames();
-    if (makerD()) syncNameBox();
+    if (makerD()) { syncNameBox(); syncPush(); }
   }
   function playSaved(x) {
     $('#nameInput').blur(); $('#nameLinkInput').blur();
@@ -2525,7 +2561,7 @@ function generateName(raw, diff, lines) {
     catch (e) { nameStatus(`Copy this link: ${url}`); }
   });
   $('#makerOff').addEventListener('click', () => {
-    store.set('makerKey', null); makerKeyP = null; $('#nameInput').value = '';
+    store.set('makerKey', null); makerKeyP = null; $('#nameInput').value = ''; $('#pushSetup').hidden = true;
     syncNames(); nameStatus('The maker key is off this device. Names made here still play.');
   });
   // The unlock box stays out of sight: tap the version line five times to show it
@@ -2547,7 +2583,137 @@ function generateName(raw, diff, lines) {
     } catch (e2) { ok = false; }
     if (!ok) { nameStatus("That isn't the maker key.", true); return; }
     store.set('makerKey', d); makerKeyP = null; $('#makerKeyInput').value = ''; $('#makerKeyInput').blur();
-    syncNames(); syncNameBox(); nameStatus('This device can make name puzzles now.');
+    syncNames(); syncNameBox(); syncPush(); nameStatus('This device can make name puzzles now.');
+  });
+
+  // ---------- Surprise puzzles ----------
+  // The maker pushes names into surprises.json beside the game. Every copy checks it when it opens and when it
+  // comes back from the background, keeps each name whose signature checks out, and shows the newest one as a card.
+  let surpriseAt = 0, giftNow = null;
+  async function checkSurprises() {
+    surpriseAt = Date.now();
+    let data = null;
+    try { const r = await fetch(`surprises.json?t=${Date.now()}`, { cache: 'no-store' }); if (r.ok) data = await r.json(); } catch (e) { return; }
+    const list = data && Array.isArray(data.names) ? data.names.slice(0, 200) : [];
+    const seenRaw = store.get('seenSurprises', null), seen = new Set(Array.isArray(seenRaw) ? seenRaw : []);
+    const fresh = [];
+    for (const x of list) {
+      if (!x || typeof x.name !== 'string' || typeof x.sig !== 'string') continue;
+      const lines = [1, 2, 3].includes(x.lines) ? x.lines : 0, id = nameId(x.name, lines);
+      if (!id || seen.has(id) || fresh.some((y) => y.id === id)) continue;
+      if (await checkName(x.name, lines, x.sig)) fresh.push({ name: cleanName(x.name), lines, sig: x.sig, id });
+    }
+    if (!fresh.length) { if (seenRaw == null) store.set('seenSurprises', []); return; }
+    const had = new Set(savedNames().map((y) => nameId(y.name, y.lines)));
+    for (const x of fresh.slice().reverse()) saveName(x); // the file lists newest first; it ends up first here too
+    for (const x of fresh) seen.add(x.id);
+    store.set('seenSurprises', [...seen].slice(-500));
+    if (!$('#sheet').hidden) syncNames();
+    // Someone opening the game for the very first time gets the names in their list without a pile of cards
+    const newcomer = seenRaw == null && store.get('best', 1) <= 1 && !S.cleared;
+    const show = fresh.filter((x) => !had.has(x.id));
+    if (!newcomer && show.length) showSurprise(show[0], show.length - 1);
+  }
+  function showSurprise(x, more) {
+    // Wait for any open card or sheet to close first
+    if (!G || !$('#winOv').hidden || !$('#loseOv').hidden || !$('#giftOv').hidden || sheetsOpen()) { setTimeout(() => showSurprise(x, more), 1500); return; }
+    const lay = nameLayout(x.name, x.lines); if (!lay) return;
+    giftNow = x;
+    timerStop();
+    $('#giftTitle').textContent = x.name;
+    drawOutline($('#giftArt'), lay);
+    $('#giftText').textContent = 'A new name puzzle just arrived.' + (more > 0 ? ` ${more} more ${more === 1 ? 'is' : 'are'} waiting in Settings under Name puzzles.` : ' It stays in Settings under Name puzzles.');
+    $('#giftOv').hidden = false;
+    $('#giftPlay').focus({ preventScroll: true });
+  }
+  $('#giftPlay').addEventListener('click', () => { const x = giftNow; giftNow = null; $('#giftOv').hidden = true; if (x) playName(x.name, x.lines, x.sig); });
+  $('#giftLater').addEventListener('click', () => { giftNow = null; $('#giftOv').hidden = true; timerStart(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - surpriseAt > 5 * 60 * 1000) checkSurprises(); });
+
+  // ---------- Pushing (the maker's device only) ----------
+  // A push signs the name, then adds it to surprises.json in the GitHub repository through GitHub's API, using a
+  // token kept only on this device. GitHub Pages republishes the file a minute or so later.
+  const GH = 'https://api.github.com/repos/mmzeller/slipway/contents/surprises.json';
+  const pushToken = () => { const t = store.get('pushToken', null); return typeof t === 'string' && t ? t : null; };
+  const ghHeaders = () => ({ Authorization: `Bearer ${pushToken()}`, Accept: 'application/vnd.github+json' });
+  const utf8b64 = (text) => btoa(String.fromCharCode(...new TextEncoder().encode(text)));
+  function ghError(status) {
+    if (status === 401) return "GitHub didn't accept the token. It may have expired: make a new one and paste it here.";
+    if (status === 403 || status === 404) return "The token can't change the slipway repository. Check it has Contents set to Read and write.";
+    return `GitHub answered with an error (${status}). Try again in a minute.`;
+  }
+  async function ghRead() {
+    const r = await fetch(`${GH}?ref=main&t=${Date.now()}`, { headers: ghHeaders(), cache: 'no-store' });
+    if (r.status === 404) return { sha: null, names: [] };
+    if (!r.ok) throw new Error(ghError(r.status));
+    const j = await r.json();
+    const text = new TextDecoder().decode(Uint8Array.from(atob(String(j.content || '').replace(/\s/g, '')), (ch) => ch.charCodeAt(0)));
+    let data = null; try { data = JSON.parse(text); } catch (e) {}
+    return { sha: j.sha, names: data && Array.isArray(data.names) ? data.names : [] };
+  }
+  async function ghWrite(change, message) {
+    for (let attempt = 0; attempt < 2; attempt++) { // a second try if the file changed underneath
+      const cur = await ghRead(), names = change(cur.names.slice());
+      const body = { message, branch: 'main', content: utf8b64(JSON.stringify({ app: 'Slipway', kind: 'surprises', names }, null, 1) + '\n') };
+      if (cur.sha) body.sha = cur.sha;
+      const r = await fetch(GH, { method: 'PUT', headers: Object.assign({ 'Content-Type': 'application/json' }, ghHeaders()), body: JSON.stringify(body) });
+      if (r.ok) return names;
+      if ((r.status === 409 || r.status === 422) && attempt === 0) continue;
+      throw new Error(ghError(r.status));
+    }
+  }
+  let pushedNow = [];
+  function drawPushed() {
+    $('#pushedBox').hidden = !pushedNow.length;
+    $('#pushedSub').textContent = `Pushed to everyone (${pushedNow.length}). Tap × twice to take one off; anyone who already has it keeps it.`;
+    $('#pushedList').innerHTML = pushedNow.map((x, i) => `<button type="button" class="name-chip" data-i="${i}" aria-label="Take ${escHtml(x.name)} off the pushed list"><b>${escHtml(x.name)}</b><span class="x" aria-hidden="true">×</span></button>`).join('');
+  }
+  async function syncPush() {
+    const has = !!pushToken();
+    $('#pushSetup').hidden = true; $('#pushTokenOff').hidden = !has;
+    if (!has) { pushedNow = []; drawPushed(); return; }
+    try { pushedNow = (await ghRead()).names.filter((x) => x && typeof x.name === 'string'); drawPushed(); }
+    catch (e) { pushedNow = []; drawPushed(); nameStatus(e.message || "Couldn't reach GitHub.", true); }
+  }
+  $('#namePushBtn').addEventListener('click', async () => {
+    if (!pushToken()) { $('#pushSetup').hidden = false; $('#pushTokenInput').focus(); nameStatus(''); return; }
+    const x = await makeName(); if (!x) return;
+    const btn = $('#namePushBtn'); btn.disabled = true; btn.textContent = 'Pushing…'; nameStatus('');
+    try {
+      const id = nameId(x.name, x.lines);
+      pushedNow = await ghWrite((names) => [{ name: x.name, lines: x.lines, sig: x.sig, at: new Date().toISOString() }]
+        .concat(names.filter((y) => y && nameId(y.name, [1, 2, 3].includes(y.lines) ? y.lines : 0) !== id)), `Push name puzzle: ${x.name}`);
+      drawPushed();
+      nameStatus(`Pushed ${x.name}. Players get it as a surprise the next time they open Slipway, usually within a few minutes.`);
+    } catch (e) { nameStatus(e && e.message && !/fetch/i.test(e.message) ? e.message : "Couldn't reach GitHub. Try again when you're online.", true); }
+    btn.textContent = 'Push to everyone'; btn.disabled = !nameKey($('#nameInput').value);
+  });
+  $('#pushSetup').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const t = $('#pushTokenInput').value.trim();
+    if (!t) return;
+    const old = pushToken(); store.set('pushToken', t);
+    try { await ghRead(); }
+    catch (e2) { store.set('pushToken', old); nameStatus(e2 && e2.message && !/fetch/i.test(e2.message) ? e2.message : "Couldn't reach GitHub to check the token.", true); return; }
+    $('#pushTokenInput').value = ''; $('#pushTokenInput').blur();
+    await syncPush();
+    nameStatus('GitHub token saved. Push to everyone is ready.');
+  });
+  $('#pushTokenOff').addEventListener('click', () => { store.set('pushToken', null); syncPush(); nameStatus('The GitHub token is off this device.'); });
+  let unpushArmed = null;
+  $('#pushedList').addEventListener('click', async (e) => {
+    const c = e.target.closest('.name-chip'); if (!c) return;
+    const x = pushedNow[+c.dataset.i]; if (!x) return;
+    if (unpushArmed !== c) { // first tap arms it, second tap takes it off
+      document.querySelectorAll('#pushedList .armed').forEach((b) => b.classList.remove('armed'));
+      c.classList.add('armed'); unpushArmed = c; nameStatus(`Tap ${x.name} again to take it off the pushed list.`); return;
+    }
+    unpushArmed = null;
+    const id = nameId(x.name, [1, 2, 3].includes(x.lines) ? x.lines : 0);
+    try {
+      pushedNow = await ghWrite((names) => names.filter((y) => y && nameId(y.name, [1, 2, 3].includes(y.lines) ? y.lines : 0) !== id), `Take name puzzle off: ${x.name}`);
+      drawPushed(); nameStatus(`${x.name} is off the pushed list. Players who already have it keep it.`);
+    } catch (e2) { nameStatus(e2 && e2.message && !/fetch/i.test(e2.message) ? e2.message : "Couldn't reach GitHub. Try again when you're online.", true); }
   });
   $('#sheet').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeSheet(); });
   document.addEventListener('keydown', (e) => {
@@ -3038,6 +3204,7 @@ function generateName(raw, diff, lines) {
   };
   if (hot && typeof hot.ready === 'function') hot.ready(boot);
   else boot((hot && hot.data) || {});
+  setTimeout(checkSurprises, 800);
 })();
 </script>
 

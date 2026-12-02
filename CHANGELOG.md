@@ -2,6 +2,11 @@
 
 The version shows at the bottom of the Settings screen in the app.
 
+## 1.16.0 · Dec 2, 2026
+- Surprise puzzles: the maker can push a name to everyone from Settings. Each copy of the game checks for new names when it opens or comes back from the background, and shows the newest as a Surprise puzzle card with Play it now and Later
+- Pushed names are signed like links, so only the maker's names ever appear, and every surprise also lands in Settings under Name puzzles
+- The maker sees the list of pushed names and can take one off it. Anyone who already got that name keeps it
+
 ## 1.15.0 · Dec 2, 2026
 - Only a device with the maker key can make name puzzles. Everyone else plays the names they're sent: the link opens the board, and Settings keeps a list of their names
 - Name links are signed, so they can't be edited into a different name. Links shared from 1.14.0 no longer open

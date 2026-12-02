@@ -5,7 +5,7 @@ An ad-free arrow puzzle. Tap an arrow and it slides off the board along its line
 - Endless generated levels, with picture-shaped boards mixed in among big rectangles
 - A daily puzzle with streaks, a timer and a stats screen
 - Casual, Standard and Expert difficulty
-- Name puzzles: the maker turns a name into a board and shares a signed link. Whoever opens it plays that board, and Settings keeps the names you've been sent. Only a device holding the maker key can make one
+- Name puzzles: the maker turns a name into a board and shares a signed link. Whoever opens it plays that board, and Settings keeps the names you've been sent. Only a device holding the maker key can make one, and the maker can push a name to every player as a surprise (it lands in `surprises.json`)
 - Pinch to zoom on big boards
 - Works offline once it has been opened
 
